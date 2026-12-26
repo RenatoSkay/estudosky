@@ -11,6 +11,7 @@ st.set_page_config(page_title="Estudo para Concursos", page_icon="📚")
 st.title("📚 Estudo para Concursos")
 
 
+@st.cache_resource
 def cliente_gemini():
     return genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
 
