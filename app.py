@@ -30,7 +30,7 @@ def analisar_edital(texto):
     )
 
     resposta = cliente.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-2.5-flash-lite",
         contents=instrucao + "\n\n" + texto,
         config=types.GenerateContentConfig(
             response_mime_type="application/json"
@@ -45,7 +45,11 @@ if arquivo is not None:
     if st.button("Ler edital"):
         with st.spinner("Lendo o edital, pode levar um minuto..."):
             texto = extrair_texto(arquivo)
-            st.session_state["resultado"] = analisar_edital(texto)
+            st.write("Tamanho do texto extraído:", len(texto), "caracteres")
+            try:
+                st.session_state["resultado"] = analisar_edital(texto)
+            except Exception as erro:
+                st.error("Erro completo: " + str(erro))
 
 resultado = st.session_state.get("resultado")
 
