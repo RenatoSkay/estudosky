@@ -30,7 +30,7 @@ def analisar_edital(texto):
     )
 
     resposta = cliente.models.generate_content(
-        model="gemini-2.5-flash-lite",
+        model="gemini-3.5-flash-lite",
         contents=instrucao + "\n\n" + texto,
         config=types.GenerateContentConfig(
             response_mime_type="application/json"
