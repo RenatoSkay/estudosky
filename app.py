@@ -122,6 +122,8 @@ def pedir_json(instrucao):
             except Exception as erro:
                 ultimo_erro = erro
                 texto_erro = str(erro)
+                if isinstance(erro, json.JSONDecodeError):
+                    continue
                 if "503" in texto_erro or "429" in texto_erro or "UNAVAILABLE" in texto_erro:
                     time.sleep(3 * (tentativa + 1))
                     continue
@@ -853,12 +855,21 @@ else:
                         and q.get("enunciado")
                     ]
                     st.session_state["simulado"] = simulado
+                    st.session_state["modo_refazer"] = False
                     st.session_state["materia_do_simulado"] = materia_escolhida
                     st.session_state["corrigido"] = False
+                    for k in list(st.session_state.keys()):
+                        if k.startswith("questao_"):
+                            st.session_state.pop(k, None)
                 except Exception as erro:
                     st.error("Erro completo: " + str(erro))
 
         simulado = st.session_state.get("simulado")
+        if simulado and st.session_state.get("modo_refazer"):
+            st.info(
+                "Refazendo as questões que você errou. "
+                "Para um simulado novo, clique em Gerar simulado."
+            )
         if simulado:
             st.caption(
                 "Cada questão mostra a origem. As geradas por IA podem conter erros."
@@ -903,14 +914,15 @@ else:
                             }
                         )
                 st.session_state["erradas_ultimo"] = erradas_n
-                try:
-                    salvar_resultado(
-                        st.session_state.get("edital_id"),
-                        st.session_state.get("materia_do_simulado", materia_escolhida),
-                        len(simulado), acertos_n, erradas_n,
-                    )
-                except Exception as erro_nuvem:
-                    st.warning(f"Não consegui salvar o resultado: {erro_nuvem}")
+                if not st.session_state.get("modo_refazer"):
+                    try:
+                        salvar_resultado(
+                            st.session_state.get("edital_id"),
+                            st.session_state.get("materia_do_simulado", materia_escolhida),
+                            len(simulado), acertos_n, erradas_n,
+                        )
+                    except Exception as erro_nuvem:
+                        st.warning(f"Não consegui salvar o resultado: {erro_nuvem}")
 
             if st.session_state.get("corrigido"):
                 respostas = st.session_state.get("respostas", [])
@@ -958,6 +970,7 @@ else:
                                 }
                             )
                         st.session_state["simulado"] = refazer
+                        st.session_state["modo_refazer"] = True
                         st.session_state["corrigido"] = False
                         st.session_state.pop("erradas_ultimo", None)
                         for k in list(st.session_state.keys()):
@@ -1058,11 +1071,12 @@ else:
                             }
                         )
                     st.session_state["simulado"] = refazer
+                    st.session_state["modo_refazer"] = True
                     st.session_state["corrigido"] = False
                     for k in list(st.session_state.keys()):
                         if k.startswith("questao_"):
                             st.session_state.pop(k, None)
-                    st.success("Pronto. Vá na aba Simulado para refazer.")
+                    st.rerun()
 
             st.markdown("### Apagar dados")
             materia_apagar = st.selectbox(
