@@ -517,6 +517,14 @@ else:
                         for q in geradas:
                             q["origem"] = "Gerada por IA"
                         simulado.extend(geradas)
+                    simulado = [
+                        q for q in simulado
+                        if isinstance(q.get("alternativas"), list)
+                        and len(q["alternativas"]) >= 2
+                        and isinstance(q.get("correta"), int)
+                        and 0 <= q["correta"] < len(q["alternativas"])
+                        and q.get("enunciado")
+                    ]
                     st.session_state["simulado"] = simulado
                     st.session_state["corrigido"] = False
                 except Exception as erro:
