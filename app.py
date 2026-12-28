@@ -907,11 +907,5 @@ else:
         ramos = st.session_state.get(chave_mapa)
         if ramos:
             corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
-            pagina_mapa = mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
-            st.download_button(
-                "Baixar o mapa (abre no navegador e imprime)",
-                data=pagina_mapa,
-                file_name="mapa-mental.html",
-                mime="text/html",
-            )
+            mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
             st.caption("Mapa feito por IA a partir dos tópicos do edital.")
