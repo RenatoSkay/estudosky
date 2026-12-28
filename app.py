@@ -1,6 +1,5 @@
 import html as html_lib
 import json
-import math
 import random
 import time
 
@@ -19,73 +18,118 @@ st.set_page_config(
     layout="centered",
 )
 
-st.markdown(
-    """
-    <style>
-    .block-container {padding-top: 2rem; max-width: 860px;}
-    .topo {
-        background: linear-gradient(135deg, #1e3a8a, #2563eb);
-        padding: 1.6rem 1.8rem;
-        border-radius: 16px;
-        color: white;
-        margin-bottom: 1.2rem;
-    }
-    .topo h1 {color: white; margin: 0; font-size: 1.9rem;}
-    .topo p {margin: 0.3rem 0 0 0; opacity: 0.9;}
-    .cartao {
-        border: 1px solid rgba(128,128,128,0.25);
-        border-radius: 12px;
-        padding: 0.9rem 1.1rem;
-        margin-bottom: 0.7rem;
-    }
-    .cartao b {font-size: 1.02rem;}
-    .selo {
-        display: inline-block;
-        background: #dbeafe;
-        color: #1e3a8a;
-        border-radius: 999px;
-        padding: 0.1rem 0.7rem;
-        font-size: 0.8rem;
-        margin-left: 0.4rem;
-    }
-    .matriz {
-        width: 100%;
-        border-collapse: collapse;
-        margin: 0.5rem 0 1rem 0;
-        font-size: 0.95rem;
-    }
-    .matriz th {
-        background: #1e3a8a;
-        color: white;
-        text-align: left;
-        padding: 0.55rem 0.7rem;
-    }
-    .matriz td {
-        padding: 0.5rem 0.7rem;
-        border-bottom: 1px solid rgba(128,128,128,0.25);
-    }
-    .matriz tr.grupo td {
-        background: #dbeafe;
-        color: #1e3a8a;
-        font-weight: 700;
-    }
-    .matriz tr.total td {
-        font-weight: 700;
-        border-top: 2px solid #1e3a8a;
-    }
-    .matriz td.num, .matriz th.num {text-align: right;}
-    div.stButton > button {
-        border-radius: 10px;
-        font-weight: 600;
-    }
-    </style>
-    <div class="topo">
-        <h1>📚 Estudo para Concursos</h1>
-        <p>Envie o edital, estude as matérias e faça simulados.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+ESTILO = """
+<style>
+:root {
+    --verde: #3b82f6;
+    --verde-escuro: #93c5fd;
+    --verde-claro: #1e3a5f;
+    --fundo: #0f172a;
+    --texto: #e2e8f0;
+    --suave: #94a3b8;
+    --borda: #334155;
+    --cartao: #1e293b;
+}
+.stApp {background: var(--fundo);}
+.block-container {padding-top: 1.6rem; max-width: 820px;}
+html, body, p, li, label, .stMarkdown {color: var(--texto); line-height: 1.6;}
+h1, h2, h3, h4 {color: var(--verde-escuro) !important; letter-spacing: -0.01em;}
+.topo {
+    background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+    padding: 1.5rem 1.8rem;
+    border-radius: 18px;
+    color: white;
+    margin-bottom: 1.2rem;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+}
+.topo h1 {color: white !important; margin: 0; font-size: 1.8rem;}
+.topo p {margin: 0.3rem 0 0 0; opacity: 0.92; color: white;}
+.cartao {
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: 14px;
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 0.7rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+}
+.cartao b {font-size: 1.02rem; color: var(--verde-escuro);}
+.selo {
+    display: inline-block;
+    background: var(--verde-claro);
+    color: var(--verde-escuro);
+    border-radius: 999px;
+    padding: 0.1rem 0.7rem;
+    font-size: 0.8rem;
+    margin-left: 0.4rem;
+}
+.boas-vindas {text-align: center; margin: 0.4rem 0 1rem 0; color: var(--suave);}
+.matriz {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.5rem 0 1rem 0;
+    font-size: 0.95rem;
+    background: var(--cartao);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.matriz th {
+    background: var(--verde);
+    color: white;
+    text-align: left;
+    padding: 0.55rem 0.7rem;
+}
+.matriz td {
+    padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--borda);
+}
+.matriz tr.grupo td {
+    background: var(--verde-claro);
+    color: var(--verde-escuro);
+    font-weight: 700;
+}
+.matriz tr.total td {
+    font-weight: 700;
+    border-top: 2px solid var(--verde);
+}
+.matriz td.num, .matriz th.num {text-align: right;}
+div.stButton > button {
+    border-radius: 12px;
+    font-weight: 600;
+    border: 1px solid var(--borda);
+    background: var(--cartao);
+    color: var(--texto);
+    padding: 0.55rem 1rem;
+}
+div.stButton > button:hover {
+    border-color: var(--verde);
+    color: var(--verde-escuro);
+}
+div.stButton > button[kind="primary"] {
+    background: var(--verde);
+    color: white;
+    border: 0;
+}
+div.stButton > button[kind="primary"]:hover {background: var(--verde-escuro); color: white;}
+div[data-testid="stForm"] {
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: 16px;
+    padding: 1rem 1.2rem;
+}
+button[data-baseweb="tab"] {font-weight: 600;}
+[data-testid="stMetric"] {
+    background: var(--cartao);
+    border: 1px solid var(--borda);
+    border-radius: 12px;
+    padding: 0.6rem 0.9rem;
+}
+</style>
+<div class="topo">
+    <h1>📚 Estudo para Concursos</h1>
+    <p>Envie o edital, estude as matérias e faça simulados.</p>
+</div>
+"""
+st.markdown(ESTILO, unsafe_allow_html=True)
 
 
 @st.cache_resource
@@ -236,8 +280,8 @@ def comentar_questao(q):
 # ---------------- Mapa mental ----------------
 
 CORES_RAMOS = [
-    "#2563eb", "#16a34a", "#dc2626", "#d97706",
-    "#7c3aed", "#0891b2", "#be185d", "#4d7c0f",
+    "#3b82f6", "#f59e0b", "#10b981", "#ec4899",
+    "#8b5cf6", "#06b6d4", "#f97316", "#84cc16",
 ]
 
 
@@ -256,20 +300,6 @@ def gerar_mapa(materia, topicos):
         "Os tópicos são: " + "; ".join(topicos)
     )
     return pedir_json(instrucao)["ramos"]
-
-
-def quebrar_texto(texto, limite):
-    palavras = str(texto).split()
-    linhas, atual = [], ""
-    for p in palavras:
-        if len(atual) + len(p) + 1 > limite and atual:
-            linhas.append(atual)
-            atual = p
-        else:
-            atual = (atual + " " + p).strip()
-    if atual:
-        linhas.append(atual)
-    return linhas or [""]
 
 
 def desenhar_mapa(materia, ramos):
@@ -305,111 +335,30 @@ def desenhar_mapa(materia, ramos):
     return corpo, altura
 
 
-def desenhar_mapa_antigo(materia, ramos):
-    largura, altura = 1100, 100 + max(len(ramos), 1) * 0
-    total_itens = sum(len(r.get("itens", [])) for r in ramos)
-    altura = max(700, 90 * max(total_itens, len(ramos)) // 1 + 120)
-    cx, cy = largura / 2, altura / 2
-    raio_ramo, raio_item = 190, 430
-
-    partes = [
-        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "
-        "width='100%' style='font-family:Arial,Helvetica,sans-serif'>",
-        f"<rect width='{largura}' height='{altura}' fill='white'/>",
-    ]
-
-    n = max(len(ramos), 1)
-    for i, ramo in enumerate(ramos):
-        cor = CORES_RAMOS[i % len(CORES_RAMOS)]
-        ang = -math.pi / 2 + 2 * math.pi * i / n
-        bx = cx + raio_ramo * math.cos(ang)
-        by = cy + raio_ramo * math.sin(ang) * (altura / largura) * 1.6
-        partes.append(
-            f"<line x1='{cx}' y1='{cy}' x2='{bx}' y2='{by}' "
-            f"stroke='{cor}' stroke-width='4'/>"
-        )
-
-        itens = ramo.get("itens", [])
-        m = max(len(itens), 1)
-        abertura = min(math.pi / 2.2, 0.5 * m)
-        for j, item in enumerate(itens):
-            desvio = 0 if m == 1 else -abertura / 2 + abertura * j / (m - 1)
-            a2 = ang + desvio
-            ix = cx + raio_item * math.cos(a2) * 1.15
-            iy = cy + raio_item * math.sin(a2) * (altura / largura) * 1.7
-            ix = min(max(ix, 90), largura - 90)
-            iy = min(max(iy, 30), altura - 30)
-            partes.append(
-                f"<line x1='{bx}' y1='{by}' x2='{ix}' y2='{iy}' "
-                f"stroke='{cor}' stroke-width='2'/>"
-            )
-            linhas = quebrar_texto(item, 24)
-            h = 18 * len(linhas) + 12
-            partes.append(
-                f"<rect x='{ix - 84}' y='{iy - h / 2}' width='168' height='{h}' "
-                f"rx='8' fill='white' stroke='{cor}' stroke-width='1.5'/>"
-            )
-            for k, linha in enumerate(linhas):
-                ty = iy - h / 2 + 18 + 18 * k
-                partes.append(
-                    f"<text x='{ix}' y='{ty}' font-size='13' fill='#1f2937' "
-                    f"text-anchor='middle'>{html_lib.escape(linha)}</text>"
-                )
-
-        linhas_r = quebrar_texto(ramo.get("nome", ""), 18)
-        hr = 20 * len(linhas_r) + 14
-        partes.append(
-            f"<rect x='{bx - 80}' y='{by - hr / 2}' width='160' height='{hr}' "
-            f"rx='12' fill='{cor}'/>"
-        )
-        for k, linha in enumerate(linhas_r):
-            ty = by - hr / 2 + 22 + 20 * k
-            partes.append(
-                f"<text x='{bx}' y='{ty}' font-size='15' font-weight='bold' "
-                f"fill='white' text-anchor='middle'>{html_lib.escape(linha)}</text>"
-            )
-
-    linhas_c = quebrar_texto(materia, 16)
-    hc = 24 * len(linhas_c) + 24
-    partes.append(
-        f"<rect x='{cx - 100}' y='{cy - hc / 2}' width='200' height='{hc}' "
-        "rx='20' fill='#1e3a8a'/>"
-    )
-    for k, linha in enumerate(linhas_c):
-        ty = cy - hc / 2 + 30 + 24 * k
-        partes.append(
-            f"<text x='{cx}' y='{ty}' font-size='19' font-weight='bold' "
-            f"fill='white' text-anchor='middle'>{html_lib.escape(linha)}</text>"
-        )
-
-    partes.append("</svg>")
-    return "".join(partes), altura
-
-
 def mostrar_mapa(corpo, altura, titulo):
     pagina = (
         "<html><head><meta charset='utf-8'><title>"
         + html_lib.escape(titulo)
         + "</title><style>@page{size:A4 landscape;margin:10mm}"
         "body{margin:0;padding:12px;font-family:Arial,Helvetica,sans-serif;"
-        "background:#f8fafc;color:#1f2937}"
-        ".centro{background:#1e3a8a;color:white;font-size:22px;font-weight:700;"
+        "background:#0f172a;color:#e2e8f0}"
+        ".centro{background:#1d4ed8;color:white;font-size:22px;font-weight:700;"
         "text-align:center;padding:18px;border-radius:18px;margin-bottom:16px}"
         ".grade{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}"
-        ".ramo{background:white;border:3px solid;border-radius:16px;"
+        ".ramo{background:#1e293b;border:3px solid;border-radius:16px;"
         "overflow:hidden;break-inside:avoid}"
         ".cab{color:white;font-weight:700;font-size:17px;padding:10px 14px;"
         "display:flex;align-items:center;gap:10px}"
         ".re{font-size:30px}"
-        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#475569}"
+        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#94a3b8}"
         ".item{display:flex;gap:10px;align-items:flex-start;margin:8px 14px;"
-        "padding:8px;background:#f1f5f9;border-radius:10px}"
+        "padding:8px;background:#0f172a;border-radius:10px}"
         ".ie{font-size:24px}"
         ".item b{display:block;font-size:14px}"
-        ".item small{display:block;font-size:12px;color:#64748b;margin-top:2px}"
+        ".item small{display:block;font-size:12px;color:#94a3b8;margin-top:2px}"
         "@media(max-width:640px){.grade{grid-template-columns:1fr}}"
         ".barra{padding:4px 0 12px 0}"
-        "button{background:#2563eb;color:white;border:0;border-radius:8px;"
+        "button{background:#3b82f6;color:white;border:0;border-radius:8px;"
         "padding:8px 16px;font-weight:600;cursor:pointer}"
         "@media print{.barra{display:none}}</style></head><body>"
         "<div class='barra'><button onclick='window.print()'>"
@@ -585,7 +534,7 @@ if "banco" not in st.session_state:
     st.session_state["banco"] = []
 
 aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho = st.tabs(
-    ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho"]
+    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho"]
 )
 
 # ---------------- Aba 1: edital ----------------
@@ -604,15 +553,22 @@ with aba_edital:
             st.session_state["modo_edital"] = "salvos"
             st.rerun()
     else:
+        if modo is None:
+            st.markdown(
+                "<p class='boas-vindas'>O que você quer fazer hoje?</p>",
+                unsafe_allow_html=True,
+            )
         b1, b2 = st.columns(2)
         if b1.button(
-            "➕ Novo edital", use_container_width=True,
+            "➕  Novo edital\n\nEnvie um PDF e deixe a IA ler",
+            use_container_width=True,
             type="primary" if modo == "novo" else "secondary",
         ):
             st.session_state["modo_edital"] = "novo"
             st.rerun()
         if b2.button(
-            "📂 Editais salvos", use_container_width=True,
+            "📂  Editais salvos\n\nContinue de onde parou",
+            use_container_width=True,
             type="primary" if modo == "salvos" else "secondary",
         ):
             st.session_state["modo_edital"] = "salvos"
@@ -645,7 +601,7 @@ with aba_edital:
         st.markdown("### Seus editais salvos")
         for e in salvos:
             col_a, col_b = st.columns([5, 1])
-            if col_a.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
+            if col_a.button(f"📂 {e['nome']}", key=f"edital_{e['id']}", use_container_width=True):
                 limpar_estado_edital()
                 st.session_state["resultado"] = e["resultado"]
                 st.session_state["edital_id"] = e["id"]
@@ -679,14 +635,9 @@ with aba_edital:
 resultado = st.session_state.get("resultado")
 
 if not resultado:
-    with aba_provas:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
-    with aba_simulado:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
-    with aba_mapa:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
-    with aba_desempenho:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
+    for aba in (aba_provas, aba_simulado, aba_mapa, aba_desempenho):
+        with aba:
+            st.info("Primeiro abra um edital na aba Edital.")
 else:
     banca = resultado["banca"]
     nomes_cargos = [cargo["nome"] for cargo in resultado["cargos"]]
@@ -941,7 +892,6 @@ else:
                                 "explicacao": q.get("explicacao", ""),
                             }
                         )
-                st.session_state["erradas_ultimo"] = erradas_n
                 if not st.session_state.get("modo_refazer"):
                     try:
                         salvar_resultado(
@@ -1014,7 +964,7 @@ else:
         ramos = st.session_state.get(chave_mapa)
         if ramos:
             corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
-            pagina_mapa = mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
+            mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
             st.caption("Mapa feito por IA a partir dos tópicos do edital.")
 
     # ---------------- Aba 5: desempenho ----------------
