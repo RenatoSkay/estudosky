@@ -163,14 +163,16 @@ def gerar_simulado(banca, cargo, materia, topicos, quantidade):
     return pedir_json(instrucao)["questoes"]
 
 
-def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo):
+def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=None):
     instrucao = (
         "Abaixo está o texto de uma prova de concurso e, quando houver, o "
         "texto do gabarito. Extraia as questões de múltipla escolha, copiando "
         "o enunciado e as alternativas fielmente, sem inventar nada. Ignore "
         "questões que dependam de texto, tabela ou imagem que não esteja "
         "completo. As provas podem ter de 4 a 6 alternativas (A a F). "
-        "Para cada questão informe a matéria provável e a letra da "
+        "Para cada questão informe a matéria, escolhendo exatamente um destes nomes: "
+        + "; ".join(materias_edital or ["qualquer"])
+        + ". Informe também a letra da "
         "alternativa correta (A, B, C, D, E ou F) conforme o gabarito; "
         "se o gabarito não permitir saber, use null. Informe também a banca "
         "organizadora da prova, lendo o cabeçalho ou o rodapé (por exemplo, "
@@ -437,7 +439,8 @@ else:
                     try:
                         texto_prova = extrair_texto(prova)
                         novas = extrair_questoes(
-                            texto_prova[:60000], texto_gabaritos[:20000], prova.name
+                            texto_prova[:60000], texto_gabaritos[:20000], prova.name,
+                            [m["nome"] for m in materias],
                         )
                         st.session_state["banco"].extend(novas)
                         try:
