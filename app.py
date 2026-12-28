@@ -185,6 +185,24 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo):
     return questoes
 
 
+def comentar_questao(q):
+    alternativas = "\n".join(q["alternativas"])
+    certa = q["alternativas"][q["correta"]]
+    instrucao = (
+        "Para a questão abaixo, escreva um comentário curtíssimo para cada "
+        "alternativa, com no máximo 15 palavras, direto ao ponto, dizendo "
+        "por que ela está certa ou errada. Não invente leis nem artigos. "
+        "Responda somente com JSON neste formato: "
+        '{"comentarios": ["...", "..."]} com um comentário por '
+        "alternativa, na mesma ordem.\n\n"
+        f"Enunciado: {q['enunciado']}\n"
+        f"Alternativas:\n{alternativas}\n"
+        f"Alternativa correta: {certa}"
+    )
+    comentarios = pedir_json(instrucao)["comentarios"]
+    return comentarios[: len(q["alternativas"])]
+
+
 def numero(valor):
     if valor is None:
         return "-"
@@ -411,6 +429,7 @@ else:
                             q["origem"] = "Gerada por IA"
                         simulado.extend(geradas)
                     st.session_state["simulado"] = simulado
+                    st.session_state["corrigido"] = False
                 except Exception as erro:
                     st.error("Erro completo: " + str(erro))
 
@@ -441,10 +460,16 @@ else:
                 corrigir = st.form_submit_button("Corrigir simulado", type="primary")
 
             if corrigir:
+                st.session_state["respostas"] = respostas
+                st.session_state["corrigido"] = True
+
+            if st.session_state.get("corrigido"):
+                respostas = st.session_state.get("respostas", [])
                 acertos = 0
                 for i, q in enumerate(simulado):
                     certa = q["correta"]
-                    if respostas[i] == certa:
+                    marcada = respostas[i] if i < len(respostas) else None
+                    if marcada == certa:
                         acertos += 1
                         st.success(f"Questão {i + 1}: acertou.")
                     else:
@@ -452,5 +477,26 @@ else:
                             f"Questão {i + 1}: a certa era "
                             + q["alternativas"][certa]
                         )
-                    st.caption(q["explicacao"])
+                    st.caption(q.get("explicacao", ""))
+
+                    if st.button(
+                        "Comentar as alternativas", key=f"comentar_{i}"
+                    ):
+                        with st.spinner("Comentando..."):
+                            try:
+                                q["comentarios"] = comentar_questao(q)
+                            except Exception as erro:
+                                st.error("Erro completo: " + str(erro))
+
+                    if q.get("comentarios"):
+                        for n, texto_alt in enumerate(q["alternativas"]):
+                            comentario = (
+                                q["comentarios"][n]
+                                if n < len(q["comentarios"]) else ""
+                            )
+                            marca = "✅" if n == certa else "❌"
+                            st.markdown(f"{marca} {texto_alt}  \n*{comentario}*")
+                        st.caption(
+                            "Comentários feitos por IA, confira com atenção."
+                        )
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
