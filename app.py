@@ -6,6 +6,7 @@ import streamlit as st
 from pypdf import PdfReader
 from google import genai
 from google.genai import types
+from supabase import create_client
 
 MODELOS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 
@@ -89,6 +90,13 @@ def cliente_gemini():
     return genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
 
 
+@st.cache_resource
+def cliente_supabase():
+    return create_client(
+        st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"]
+    )
+
+
 def extrair_texto(arquivo):
     leitor = PdfReader(arquivo)
     paginas = [pagina.extract_text() or "" for pagina in leitor.pages]
@@ -137,7 +145,6 @@ def analisar_edital(texto):
         "\n\n" + texto
     )
     return pedir_json(instrucao)
-
 
 def gerar_simulado(banca, cargo, materia, topicos, quantidade):
     instrucao = (
@@ -210,6 +217,38 @@ def comentar_questao(q):
     return comentarios[: len(q["alternativas"])]
 
 
+# ---------------- Banco de questões na nuvem (Supabase) ----------------
+
+def salvar_questoes(questoes):
+    linhas = [
+        {
+            "materia": q.get("materia"),
+            "banca": q.get("banca"),
+            "origem": q.get("origem"),
+            "enunciado": q["enunciado"],
+            "alternativas": q["alternativas"],
+            "correta": q.get("correta"),
+        }
+        for q in questoes
+    ]
+    if linhas:
+        cliente_supabase().table("questoes").insert(linhas).execute()
+
+
+def carregar_banco():
+    resposta = (
+        cliente_supabase().table("questoes")
+        .select("*").order("id").execute()
+    )
+    return resposta.data
+
+
+def limpar_banco_nuvem():
+    cliente_supabase().table("questoes").delete().neq("id", 0).execute()
+
+
+# ---------------- Funções da tela ----------------
+
 def numero(valor):
     if valor is None:
         return "-"
@@ -231,7 +270,6 @@ def tabela_matriz(materias):
     grupos = {}
     for m in materias:
         grupos.setdefault(m.get("grupo") or "Matérias", []).append(m)
-
     html = (
         "<table class='matriz'><tr><th>Disciplina</th>"
         "<th class='num'>Questões</th><th class='num'>Pontos</th></tr>"
@@ -257,17 +295,16 @@ def tabela_matriz(materias):
 
 
 if "banco" not in st.session_state:
-    st.session_state["banco"] = []
+    try:
+        st.session_state["banco"] = carregar_banco()
+    except Exception:
+        st.session_state["banco"] = []
 
 aba_edital, aba_provas, aba_simulado = st.tabs(
     ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado"]
-)
-
-# ---------------- Aba 1: edital ----------------
-
+)# ---------------- Aba 1: edital ----------------
 with aba_edital:
     arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
-
     if arquivo is not None:
         if st.button("Ler edital", type="primary"):
             with st.spinner("Lendo o edital, pode levar um minuto..."):
@@ -300,7 +337,7 @@ else:
 
         c1, c2, c3 = st.columns(3)
         c1.metric("Disciplinas", len(materias))
-        c2.metric("Questões", numero(soma(materias, "questoes")) )
+        c2.metric("Questões", numero(soma(materias, "questoes")))
         c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
 
         st.markdown("### Quantas questões cai de cada disciplina")
@@ -320,7 +357,6 @@ else:
                     st.write("- " + topico)
 
     # ---------------- Aba 2: provas ----------------
-
     with aba_provas:
         st.write(
             "Baixe provas de guarda municipal e envie os PDFs aqui. "
@@ -363,6 +399,10 @@ else:
                             texto_prova[:60000], texto_gabaritos[:20000], prova.name
                         )
                         st.session_state["banco"].extend(novas)
+                        try:
+                            salvar_questoes(novas)
+                        except Exception as erro_nuvem:
+                            st.warning(f"Não consegui salvar na nuvem: {erro_nuvem}")
                         st.success(f"{prova.name}: {len(novas)} questões.")
                     except Exception as erro:
                         st.error(f"{prova.name}: erro completo: {erro}")
@@ -383,11 +423,12 @@ else:
                         unsafe_allow_html=True,
                     )
             if st.button("Limpar banco"):
+                try:
+                    limpar_banco_nuvem()
+                except Exception as erro_nuvem:
+                    st.warning(f"Não consegui limpar a nuvem: {erro_nuvem}")
                 st.session_state["banco"] = []
-                st.rerun()
-
-    # ---------------- Aba 3: simulado ----------------
-
+                st.rerun()    # ---------------- Aba 3: simulado ----------------
     with aba_simulado:
         banco = st.session_state["banco"]
         nomes_materias = [m["nome"] for m in materias]
@@ -399,7 +440,7 @@ else:
             "Usar questões reais do banco quando houver", value=True
         )
         materias_banco = sorted(
-            {q.get("materia", "?") for q in banco if q.get("correta") is not None}
+            {q.get("materia") or "?" for q in banco if q.get("correta") is not None}
         )
         filtro_materia = st.selectbox(
             "Matéria das questões reais",
@@ -413,8 +454,7 @@ else:
                     simulado = []
                     if usar_banco:
                         candidatas = [
-                            q for q in banco
-                            if q.get("correta") is not None
+                            q for q in banco if q.get("correta") is not None
                         ]
                         if filtro_materia != "Qualquer matéria":
                             candidatas = [
@@ -424,8 +464,11 @@ else:
                         random.shuffle(candidatas)
                         for q in candidatas[:quantidade]:
                             q = dict(q)
-                            q["explicacao"] = "Questão real, banca: " + q.get("banca", "não identificada")
-                            q["origem"] = "Banca " + q.get("banca", "não identificada")
+                            q["explicacao"] = (
+                                "Questão real, banca: "
+                                + (q.get("banca") or "não identificada")
+                            )
+                            q["origem"] = "Banca " + (q.get("banca") or "não identificada")
                             simulado.append(q)
                     faltam = quantidade - len(simulado)
                     if faltam > 0:
@@ -442,7 +485,6 @@ else:
                     st.error("Erro completo: " + str(erro))
 
         simulado = st.session_state.get("simulado")
-
         if simulado:
             st.caption(
                 "Cada questão mostra a origem. As geradas por IA podem conter erros."
@@ -482,11 +524,9 @@ else:
                         st.success(f"Questão {i + 1}: acertou.")
                     else:
                         st.error(
-                            f"Questão {i + 1}: a certa era "
-                            + q["alternativas"][certa]
+                            f"Questão {i + 1}: a certa era " + q["alternativas"][certa]
                         )
                     st.caption(q.get("explicacao", ""))
-
                     if st.button(
                         "Comentar as alternativas", key=f"comentar_{i}"
                     ):
@@ -495,7 +535,6 @@ else:
                                 q["comentarios"] = comentar_questao(q)
                             except Exception as erro:
                                 st.error("Erro completo: " + str(erro))
-
                     if q.get("comentarios"):
                         for n, texto_alt in enumerate(q["alternativas"]):
                             comentario = (
@@ -504,7 +543,5 @@ else:
                             )
                             marca = "✅" if n == certa else "❌"
                             st.markdown(f"{marca} {texto_alt}  \n*{comentario}*")
-                        st.caption(
-                            "Comentários feitos por IA, confira com atenção."
-                        )
+                        st.caption("Comentários feitos por IA, confira com atenção.")
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
