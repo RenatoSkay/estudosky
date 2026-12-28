@@ -165,16 +165,23 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo):
         "completo. As provas podem ter de 4 a 6 alternativas (A a F). "
         "Para cada questão informe a matéria provável e a letra da "
         "alternativa correta (A, B, C, D, E ou F) conforme o gabarito; "
-        "se o gabarito não permitir saber, use null. Responda somente com "
-        'JSON neste formato: {"questoes": [{"materia": "...", "enunciado": '
-        '"...", "alternativas": ["A) ...", "B) ..."], "correta": "A"}]}'
+        "se o gabarito não permitir saber, use null. Informe também a banca "
+        "organizadora da prova, lendo o cabeçalho ou o rodapé (por exemplo, "
+        "Igeduc, Cebraspe, FGV, Vunesp); se não achar, use "
+        '"banca não identificada". Responda somente com '
+        'JSON neste formato: {"banca": "...", "questoes": [{"materia": '
+        '"...", "enunciado": "...", "alternativas": ["A) ...", '
+        '"B) ..."], "correta": "A"}]}'
         "\n\nPROVA:\n" + texto_prova
         + "\n\nGABARITO:\n" + (texto_gabarito or "não enviado")
     )
-    questoes = pedir_json(instrucao)["questoes"]
+    resposta = pedir_json(instrucao)
+    questoes = resposta["questoes"]
+    banca_prova = resposta.get("banca") or "banca não identificada"
     letras = "ABCDEF"
     for q in questoes:
         q["origem"] = nome_arquivo
+        q["banca"] = banca_prova
         correta = q.get("correta")
         if isinstance(correta, str) and correta.strip().upper()[:1] in letras:
             q["correta"] = letras.index(correta.strip().upper()[:1])
@@ -417,7 +424,8 @@ else:
                         random.shuffle(candidatas)
                         for q in candidatas[:quantidade]:
                             q = dict(q)
-                            q["explicacao"] = "Questão real, de: " + q["origem"]
+                            q["explicacao"] = "Questão real, banca: " + q.get("banca", "não identificada")
+                            q["origem"] = "Banca " + q.get("banca", "não identificada")
                             simulado.append(q)
                     faltam = quantidade - len(simulado)
                     if faltam > 0:
