@@ -167,7 +167,7 @@ def gerar_simulado(banca, cargo, materia, topicos, quantidade):
     return pedir_json(instrucao)["questoes"]
 
 
-def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=None):
+def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=None, nome_gabarito=None):
     instrucao = (
         "Abaixo está o texto de uma prova de concurso e, quando houver, o "
         "texto do gabarito. Extraia as questões de múltipla escolha, copiando "
@@ -182,8 +182,11 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=
         "se o gabarito não permitir saber, use null. Informe também a banca "
         "organizadora da prova, lendo o cabeçalho ou o rodapé (por exemplo, "
         "Igeduc, Cebraspe, FGV, Vunesp); se não achar, use "
-        '"banca não identificada". Responda somente com '
-        'JSON neste formato: {"banca": "...", "questoes": [{"materia": '
+        '"banca não identificada". Informe ainda um nome curto para a prova, '
+        "no formato Banca, órgão ou cidade, cargo e ano se houver (por "
+        'exemplo "Igeduc, Camaragibe PE, Guarda Municipal, 2024"). Responda '
+        'somente com JSON neste formato: {"banca": "...", "nome_prova": '
+        '"...", "questoes": [{"materia": '
         '"...", "enunciado": "...", "alternativas": ["A) ...", '
         '"B) ..."], "correta": "A"}]}'
         "\n\nPROVA:\n" + texto_prova
@@ -192,10 +195,14 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=
     resposta = pedir_json(instrucao)
     questoes = resposta["questoes"]
     banca_prova = resposta.get("banca") or "banca não identificada"
+    nome_prova = resposta.get("nome_prova") or (banca_prova + ", " + nome_arquivo)
+    if nome_gabarito:
+        nome_prova += " (gabarito: " + nome_gabarito + ")"
     letras = "ABCDEF"
     for q in questoes:
         q["origem"] = nome_arquivo
         q["banca"] = banca_prova
+        q["prova"] = nome_prova
         correta = q.get("correta")
         if isinstance(correta, str) and correta.strip().upper()[:1] in letras:
             q["correta"] = letras.index(correta.strip().upper()[:1])
@@ -366,6 +373,7 @@ def salvar_questoes(questoes, edital_id=None):
             "materia": q.get("materia"),
             "banca": q.get("banca"),
             "origem": q.get("origem"),
+            "prova": q.get("prova"),
             "edital_id": edital_id,
             "enunciado": q["enunciado"],
             "alternativas": q["alternativas"],
@@ -414,6 +422,17 @@ def apagar_edital(edital_id):
     cliente_supabase().table("editais").delete().eq(
         "id", edital_id
     ).execute()
+
+
+def apagar_prova(edital_id, nome_prova):
+    consulta = cliente_supabase().table("questoes").delete().eq(
+        "edital_id", edital_id
+    )
+    if nome_prova is None:
+        consulta = consulta.is_("prova", "null")
+    else:
+        consulta = consulta.eq("prova", nome_prova)
+    consulta.execute()
 
 
 def limpar_banco_nuvem(edital_id=None):
@@ -622,13 +641,14 @@ else:
 
         if provas and st.button("Extrair questões das provas", type="primary"):
             texto_gabaritos = "\n".join(extrair_texto(g) for g in gabaritos)
+            nome_gab = ", ".join(g.name for g in gabaritos) if gabaritos else None
             for prova in provas:
                 with st.spinner(f"Lendo {prova.name}..."):
                     try:
                         texto_prova = extrair_texto(prova)
                         novas = extrair_questoes(
                             texto_prova[:60000], texto_gabaritos[:20000], prova.name,
-                            [m["nome"] for m in materias],
+                            [m["nome"] for m in materias], nome_gab,
                         )
                         st.session_state["banco"].extend(novas)
                         try:
@@ -646,6 +666,40 @@ else:
         m2.metric("Com gabarito", com_gabarito)
 
         if banco:
+            st.markdown("### Provas salvas")
+            grupos_prova = {}
+            for q in banco:
+                grupos_prova.setdefault(q.get("prova"), []).append(q)
+            for indice, (nome_prova, itens) in enumerate(grupos_prova.items()):
+                rotulo = nome_prova or "Prova sem nome"
+                gab = sum(1 for q in itens if q.get("correta") is not None)
+                col_p, col_x = st.columns([5, 1])
+                col_p.markdown(
+                    f"<div class='cartao'><b>{html_lib.escape(rotulo)}</b>"
+                    f"<span class='selo'>{len(itens)} questões</span>"
+                    f"<span class='selo'>{gab} com gabarito</span></div>",
+                    unsafe_allow_html=True,
+                )
+                if col_x.button("🗑️", key=f"apagar_prova_{indice}", help="Apagar esta prova"):
+                    st.session_state["confirmar_prova"] = indice
+                    st.rerun()
+                if st.session_state.get("confirmar_prova") == indice:
+                    st.warning(f"Apagar a prova {rotulo} e as {len(itens)} questões dela?")
+                    cs, cn = st.columns(2)
+                    if cs.button("Sim, apagar prova", key=f"sim_prova_{indice}", type="primary"):
+                        try:
+                            apagar_prova(st.session_state.get("edital_id"), nome_prova)
+                        except Exception as erro_nuvem:
+                            st.warning(f"Não consegui apagar na nuvem: {erro_nuvem}")
+                        st.session_state["banco"] = [
+                            q for q in st.session_state["banco"]
+                            if q.get("prova") != nome_prova
+                        ]
+                        st.session_state.pop("confirmar_prova", None)
+                        st.rerun()
+                    if cn.button("Cancelar", key=f"nao_prova_{indice}"):
+                        st.session_state.pop("confirmar_prova", None)
+                        st.rerun()
             with st.expander("Ver questões extraídas"):
                 for i, q in enumerate(banco):
                     tem = "com gabarito" if q.get("correta") is not None else "sem gabarito"
