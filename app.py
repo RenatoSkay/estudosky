@@ -219,12 +219,13 @@ def comentar_questao(q):
 
 # ---------------- Banco de questões na nuvem (Supabase) ----------------
 
-def salvar_questoes(questoes):
+def salvar_questoes(questoes, edital_id=None):
     linhas = [
         {
             "materia": q.get("materia"),
             "banca": q.get("banca"),
             "origem": q.get("origem"),
+            "edital_id": edital_id,
             "enunciado": q["enunciado"],
             "alternativas": q["alternativas"],
             "correta": q.get("correta"),
@@ -235,16 +236,41 @@ def salvar_questoes(questoes):
         cliente_supabase().table("questoes").insert(linhas).execute()
 
 
-def carregar_banco():
+def salvar_edital(resultado):
+    try:
+        cargos = ", ".join(c["nome"] for c in resultado["cargos"][:2])
+        nome = f"{resultado['banca']} - {cargos}"
+        resposta = cliente_supabase().table("editais").insert(
+            {"nome": nome, "banca": resultado["banca"], "resultado": resultado}
+        ).execute()
+        return resposta.data[0]["id"]
+    except Exception:
+        return None
+
+
+def listar_editais():
     resposta = (
-        cliente_supabase().table("questoes")
-        .select("*").order("id").execute()
+        cliente_supabase().table("editais")
+        .select("*").order("id", desc=True).execute()
     )
     return resposta.data
 
 
-def limpar_banco_nuvem():
-    cliente_supabase().table("questoes").delete().neq("id", 0).execute()
+def carregar_banco(edital_id=None):
+    if edital_id is None:
+        return []
+    resposta = (
+        cliente_supabase().table("questoes")
+        .select("*").eq("edital_id", edital_id).order("id").execute()
+    )
+    return resposta.data
+
+
+def limpar_banco_nuvem(edital_id=None):
+    if edital_id is not None:
+        cliente_supabase().table("questoes").delete().eq(
+            "edital_id", edital_id
+        ).execute()
 
 
 # ---------------- Funções da tela ----------------
@@ -295,10 +321,7 @@ def tabela_matriz(materias):
 
 
 if "banco" not in st.session_state:
-    try:
-        st.session_state["banco"] = carregar_banco()
-    except Exception:
-        st.session_state["banco"] = []
+    st.session_state["banco"] = []
 
 aba_edital, aba_provas, aba_simulado = st.tabs(
     ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado"]
@@ -310,10 +333,28 @@ with aba_edital:
             with st.spinner("Lendo o edital, pode levar um minuto..."):
                 texto = extrair_texto(arquivo)
                 try:
-                    st.session_state["resultado"] = analisar_edital(texto)
+                    resultado_novo = analisar_edital(texto)
+                    st.session_state["resultado"] = resultado_novo
+                    st.session_state["edital_id"] = salvar_edital(resultado_novo)
+                    st.session_state["banco"] = []
                     st.session_state.pop("simulado", None)
                 except Exception as erro:
                     st.error("Erro completo: " + str(erro))
+
+with aba_edital:
+    try:
+        salvos = listar_editais()
+    except Exception:
+        salvos = []
+    if salvos:
+        st.markdown("### Seus editais salvos")
+        for e in salvos:
+            if st.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
+                st.session_state["resultado"] = e["resultado"]
+                st.session_state["edital_id"] = e["id"]
+                st.session_state["banco"] = carregar_banco(e["id"])
+                st.session_state.pop("simulado", None)
+                st.rerun()
 
 resultado = st.session_state.get("resultado")
 
@@ -400,7 +441,7 @@ else:
                         )
                         st.session_state["banco"].extend(novas)
                         try:
-                            salvar_questoes(novas)
+                            salvar_questoes(novas, st.session_state.get("edital_id"))
                         except Exception as erro_nuvem:
                             st.warning(f"Não consegui salvar na nuvem: {erro_nuvem}")
                         st.success(f"{prova.name}: {len(novas)} questões.")
@@ -424,7 +465,7 @@ else:
                     )
             if st.button("Limpar banco"):
                 try:
-                    limpar_banco_nuvem()
+                    limpar_banco_nuvem(st.session_state.get("edital_id"))
                 except Exception as erro_nuvem:
                     st.warning(f"Não consegui limpar a nuvem: {erro_nuvem}")
                 st.session_state["banco"] = []
