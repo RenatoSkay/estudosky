@@ -502,7 +502,7 @@ else:
                                 or alvo in (q.get("materia") or "").lower()
                             )
                         ]
-                        if any(p in alvo for p in ("regional", "local", "município", "municipio")):
+                        if any(p in alvo for p in ("region", "local", "locais", "município", "municipio")):
                             candidatas = [
                                 q for q in candidatas
                                 if any(
