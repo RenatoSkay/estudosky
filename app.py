@@ -592,19 +592,26 @@ aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho = st.tabs(
 
 with aba_edital:
     modo = st.session_state.get("modo_edital")
-    b1, b2 = st.columns(2)
-    if b1.button(
-        "➕ Novo edital", use_container_width=True,
-        type="primary" if modo == "novo" else "secondary",
-    ):
-        st.session_state["modo_edital"] = "novo"
-        st.rerun()
-    if b2.button(
-        "📂 Editais salvos", use_container_width=True,
-        type="primary" if modo == "salvos" else "secondary",
-    ):
-        st.session_state["modo_edital"] = "salvos"
-        st.rerun()
+    if st.session_state.get("resultado"):
+        modo = "aberto"
+        if st.button("🏠 Voltar ao menu inicial", use_container_width=True):
+            limpar_estado_edital()
+            st.session_state.pop("modo_edital", None)
+            st.rerun()
+    else:
+        b1, b2 = st.columns(2)
+        if b1.button(
+            "➕ Novo edital", use_container_width=True,
+            type="primary" if modo == "novo" else "secondary",
+        ):
+            st.session_state["modo_edital"] = "novo"
+            st.rerun()
+        if b2.button(
+            "📂 Editais salvos", use_container_width=True,
+            type="primary" if modo == "salvos" else "secondary",
+        ):
+            st.session_state["modo_edital"] = "salvos"
+            st.rerun()
 
     arquivo = None
     if modo == "novo":
@@ -630,10 +637,6 @@ with aba_edital:
         st.info("Você ainda não tem editais salvos.")
 
     if salvos:
-        if st.session_state.get("resultado"):
-            if st.button("⬅️ Escolher outro edital"):
-                limpar_estado_edital()
-                st.rerun()
         st.markdown("### Seus editais salvos")
         for e in salvos:
             col_a, col_b = st.columns([5, 1])
