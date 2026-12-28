@@ -21,35 +21,36 @@ st.set_page_config(
 ESTILO = """
 <style>
 :root {
-    --verde: #2f7d6d;
-    --verde-escuro: #1f5a4e;
-    --verde-claro: #e3f1ed;
-    --fundo: #faf8f3;
-    --texto: #2b3a37;
-    --suave: #6b7b77;
-    --borda: #e2ddd0;
+    --verde: #3b82f6;
+    --verde-escuro: #93c5fd;
+    --verde-claro: #1e3a5f;
+    --fundo: #0f172a;
+    --texto: #e2e8f0;
+    --suave: #94a3b8;
+    --borda: #334155;
+    --cartao: #1e293b;
 }
 .stApp {background: var(--fundo);}
 .block-container {padding-top: 1.6rem; max-width: 820px;}
 html, body, p, li, label, .stMarkdown {color: var(--texto); line-height: 1.6;}
 h1, h2, h3, h4 {color: var(--verde-escuro) !important; letter-spacing: -0.01em;}
 .topo {
-    background: linear-gradient(135deg, #2f7d6d, #4a9b88);
+    background: linear-gradient(135deg, #1d4ed8, #3b82f6);
     padding: 1.5rem 1.8rem;
     border-radius: 18px;
     color: white;
     margin-bottom: 1.2rem;
-    box-shadow: 0 4px 14px rgba(47,125,109,0.18);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
 }
 .topo h1 {color: white !important; margin: 0; font-size: 1.8rem;}
 .topo p {margin: 0.3rem 0 0 0; opacity: 0.92; color: white;}
 .cartao {
-    background: white;
+    background: var(--cartao);
     border: 1px solid var(--borda);
     border-radius: 14px;
     padding: 0.9rem 1.1rem;
     margin-bottom: 0.7rem;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
 }
 .cartao b {font-size: 1.02rem; color: var(--verde-escuro);}
 .selo {
@@ -67,7 +68,7 @@ h1, h2, h3, h4 {color: var(--verde-escuro) !important; letter-spacing: -0.01em;}
     border-collapse: collapse;
     margin: 0.5rem 0 1rem 0;
     font-size: 0.95rem;
-    background: white;
+    background: var(--cartao);
     border-radius: 12px;
     overflow: hidden;
 }
@@ -95,13 +96,13 @@ div.stButton > button {
     border-radius: 12px;
     font-weight: 600;
     border: 1px solid var(--borda);
-    background: white;
-    color: var(--verde-escuro);
+    background: var(--cartao);
+    color: var(--texto);
     padding: 0.55rem 1rem;
 }
 div.stButton > button:hover {
     border-color: var(--verde);
-    color: var(--verde);
+    color: var(--verde-escuro);
 }
 div.stButton > button[kind="primary"] {
     background: var(--verde);
@@ -110,14 +111,14 @@ div.stButton > button[kind="primary"] {
 }
 div.stButton > button[kind="primary"]:hover {background: var(--verde-escuro); color: white;}
 div[data-testid="stForm"] {
-    background: white;
+    background: var(--cartao);
     border: 1px solid var(--borda);
     border-radius: 16px;
     padding: 1rem 1.2rem;
 }
 button[data-baseweb="tab"] {font-weight: 600;}
 [data-testid="stMetric"] {
-    background: white;
+    background: var(--cartao);
     border: 1px solid var(--borda);
     border-radius: 12px;
     padding: 0.6rem 0.9rem;
@@ -279,8 +280,8 @@ def comentar_questao(q):
 # ---------------- Mapa mental ----------------
 
 CORES_RAMOS = [
-    "#2f7d6d", "#c2703d", "#5b7fa6", "#b8860b",
-    "#8a6fa8", "#3f8f9b", "#b5566b", "#6b8e3d",
+    "#3b82f6", "#f59e0b", "#10b981", "#ec4899",
+    "#8b5cf6", "#06b6d4", "#f97316", "#84cc16",
 ]
 
 
@@ -340,24 +341,24 @@ def mostrar_mapa(corpo, altura, titulo):
         + html_lib.escape(titulo)
         + "</title><style>@page{size:A4 landscape;margin:10mm}"
         "body{margin:0;padding:12px;font-family:Arial,Helvetica,sans-serif;"
-        "background:#faf8f3;color:#2b3a37}"
-        ".centro{background:#1f5a4e;color:white;font-size:22px;font-weight:700;"
+        "background:#0f172a;color:#e2e8f0}"
+        ".centro{background:#1d4ed8;color:white;font-size:22px;font-weight:700;"
         "text-align:center;padding:18px;border-radius:18px;margin-bottom:16px}"
         ".grade{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}"
-        ".ramo{background:white;border:3px solid;border-radius:16px;"
+        ".ramo{background:#1e293b;border:3px solid;border-radius:16px;"
         "overflow:hidden;break-inside:avoid}"
         ".cab{color:white;font-weight:700;font-size:17px;padding:10px 14px;"
         "display:flex;align-items:center;gap:10px}"
         ".re{font-size:30px}"
-        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#6b7b77}"
+        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#94a3b8}"
         ".item{display:flex;gap:10px;align-items:flex-start;margin:8px 14px;"
-        "padding:8px;background:#f3f1ea;border-radius:10px}"
+        "padding:8px;background:#0f172a;border-radius:10px}"
         ".ie{font-size:24px}"
         ".item b{display:block;font-size:14px}"
-        ".item small{display:block;font-size:12px;color:#6b7b77;margin-top:2px}"
+        ".item small{display:block;font-size:12px;color:#94a3b8;margin-top:2px}"
         "@media(max-width:640px){.grade{grid-template-columns:1fr}}"
         ".barra{padding:4px 0 12px 0}"
-        "button{background:#2f7d6d;color:white;border:0;border-radius:8px;"
+        "button{background:#3b82f6;color:white;border:0;border-radius:8px;"
         "padding:8px 16px;font-weight:600;cursor:pointer}"
         "@media print{.barra{display:none}}</style></head><body>"
         "<div class='barra'><button onclick='window.print()'>"
