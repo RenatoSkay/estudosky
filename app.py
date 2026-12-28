@@ -591,7 +591,24 @@ aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho = st.tabs(
 # ---------------- Aba 1: edital ----------------
 
 with aba_edital:
-    arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
+    modo = st.session_state.get("modo_edital")
+    b1, b2 = st.columns(2)
+    if b1.button(
+        "➕ Novo edital", use_container_width=True,
+        type="primary" if modo == "novo" else "secondary",
+    ):
+        st.session_state["modo_edital"] = "novo"
+        st.rerun()
+    if b2.button(
+        "📂 Editais salvos", use_container_width=True,
+        type="primary" if modo == "salvos" else "secondary",
+    ):
+        st.session_state["modo_edital"] = "salvos"
+        st.rerun()
+
+    arquivo = None
+    if modo == "novo":
+        arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
     if arquivo is not None:
         if st.button("Ler edital", type="primary"):
             with st.spinner("Lendo o edital, pode levar um minuto..."):
@@ -605,9 +622,12 @@ with aba_edital:
                     st.error("Erro completo: " + str(erro))
 
     try:
-        salvos = listar_editais()
+        salvos = listar_editais() if modo == "salvos" else []
     except Exception:
         salvos = []
+
+    if modo == "salvos" and not salvos:
+        st.info("Você ainda não tem editais salvos.")
 
     if salvos:
         if st.session_state.get("resultado"):
@@ -938,14 +958,6 @@ else:
                             f"Questão {i + 1}: a certa era " + q["alternativas"][certa]
                         )
                     st.caption(q.get("explicacao", ""))
-                    if st.button(
-                        "Comentar as alternativas", key=f"comentar_{i}"
-                    ):
-                        with st.spinner("Comentando..."):
-                            try:
-                                q["comentarios"] = comentar_questao(q)
-                            except Exception as erro:
-                                st.error("Erro completo: " + str(erro))
                     if q.get("comentarios"):
                         for n, texto_alt in enumerate(q["alternativas"]):
                             comentario = (
@@ -956,27 +968,22 @@ else:
                             st.markdown(f"{marca} {texto_alt}  \n*{comentario}*")
                         st.caption("Comentários feitos por IA, confira com atenção.")
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
-                if st.session_state.get("erradas_ultimo"):
-                    if st.button("🔁 Refazer só as que errei"):
-                        refazer = []
-                        for e in st.session_state["erradas_ultimo"]:
-                            refazer.append(
-                                {
-                                    "enunciado": e["enunciado"],
-                                    "alternativas": e["alternativas"],
-                                    "correta": e["correta"],
-                                    "origem": e.get("origem") or "Refazer",
-                                    "explicacao": e.get("explicacao", ""),
-                                }
+                if st.button("💬 Comentar todas as alternativas", key="comentar_todas"):
+                    with st.spinner("Comentando todas as questões..."):
+                        falhas = 0
+                        for q in simulado:
+                            if q.get("comentarios"):
+                                continue
+                            try:
+                                q["comentarios"] = comentar_questao(q)
+                            except Exception:
+                                falhas += 1
+                        if falhas:
+                            st.warning(
+                                f"Não consegui comentar {falhas} questão(ões). "
+                                "Clique de novo para tentar outra vez."
                             )
-                        st.session_state["simulado"] = refazer
-                        st.session_state["modo_refazer"] = True
-                        st.session_state["corrigido"] = False
-                        st.session_state.pop("erradas_ultimo", None)
-                        for k in list(st.session_state.keys()):
-                            if k.startswith("questao_"):
-                                st.session_state.pop(k, None)
-                        st.rerun()
+                    st.rerun()
 
     # ---------------- Aba 4: mapa mental ----------------
 
