@@ -17,7 +17,7 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 2rem; max-width: 820px;}
+    .block-container {padding-top: 2rem; max-width: 860px;}
     .topo {
         background: linear-gradient(135deg, #1e3a8a, #2563eb);
         padding: 1.6rem 1.8rem;
@@ -43,6 +43,32 @@ st.markdown(
         font-size: 0.8rem;
         margin-left: 0.4rem;
     }
+    .matriz {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0.5rem 0 1rem 0;
+        font-size: 0.95rem;
+    }
+    .matriz th {
+        background: #1e3a8a;
+        color: white;
+        text-align: left;
+        padding: 0.55rem 0.7rem;
+    }
+    .matriz td {
+        padding: 0.5rem 0.7rem;
+        border-bottom: 1px solid rgba(128,128,128,0.25);
+    }
+    .matriz tr.grupo td {
+        background: #dbeafe;
+        color: #1e3a8a;
+        font-weight: 700;
+    }
+    .matriz tr.total td {
+        font-weight: 700;
+        border-top: 2px solid #1e3a8a;
+    }
+    .matriz td.num, .matriz th.num {text-align: right;}
     div.stButton > button {
         border-radius: 10px;
         font-weight: 600;
@@ -83,11 +109,18 @@ def analisar_edital(texto):
     instrucao = (
         "Você receberá o texto de um edital de concurso público. "
         "Identifique a banca organizadora e todos os cargos. "
-        "Para cada cargo, liste as matérias cobradas e, dentro de cada matéria, "
-        "os tópicos do conteúdo programático. "
+        "Para cada cargo, liste as matérias cobradas da prova objetiva e, "
+        "dentro de cada matéria, os tópicos do conteúdo programático. "
+        "Para cada matéria informe também o grupo (por exemplo, "
+        "Conhecimentos Gerais ou Conhecimentos Específicos), a quantidade "
+        "de questões e a pontuação máxima, copiando os números do edital. "
+        "Se o edital não informar um número, use null. "
+        "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
-        '{"banca": "...", "cargos": [{"nome": "...", "materias": '
-        '[{"nome": "...", "topicos": ["..."]}]}]}'
+        '{"banca": "...", "cargos": [{"nome": "...", '
+        '"nota_minima": null, "materias": [{"nome": "...", '
+        '"grupo": "...", "questoes": 0, "pontos": 0, '
+        '"topicos": ["..."]}]}]}'
         "\n\n" + texto
     )
     return pedir_json(instrucao)
@@ -130,6 +163,52 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo):
     return questoes
 
 
+def numero(valor):
+    if valor is None:
+        return "-"
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)
+    return str(valor).replace(".", ",")
+
+
+def soma(materias, campo):
+    total = 0
+    for m in materias:
+        valor = m.get(campo)
+        if isinstance(valor, (int, float)):
+            total += valor
+    return total
+
+
+def tabela_matriz(materias):
+    grupos = {}
+    for m in materias:
+        grupos.setdefault(m.get("grupo") or "Matérias", []).append(m)
+
+    html = (
+        "<table class='matriz'><tr><th>Disciplina</th>"
+        "<th class='num'>Questões</th><th class='num'>Pontos</th></tr>"
+    )
+    for grupo, itens in grupos.items():
+        html += (
+            f"<tr class='grupo'><td>{grupo}</td>"
+            f"<td class='num'>{numero(soma(itens, 'questoes'))}</td>"
+            f"<td class='num'>{numero(soma(itens, 'pontos'))}</td></tr>"
+        )
+        for m in itens:
+            html += (
+                f"<tr><td>{m['nome']}</td>"
+                f"<td class='num'>{numero(m.get('questoes'))}</td>"
+                f"<td class='num'>{numero(m.get('pontos'))}</td></tr>"
+            )
+    html += (
+        "<tr class='total'><td>Total da prova</td>"
+        f"<td class='num'>{numero(soma(materias, 'questoes'))}</td>"
+        f"<td class='num'>{numero(soma(materias, 'pontos'))}</td></tr></table>"
+    )
+    return html
+
+
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
 
@@ -164,15 +243,28 @@ else:
     nomes_cargos = [cargo["nome"] for cargo in resultado["cargos"]]
 
     with aba_edital:
-        st.markdown(f"### Banca <span class='selo'>{banca}</span>", unsafe_allow_html=True)
+        st.markdown(
+            f"### Banca <span class='selo'>{banca}</span>",
+            unsafe_allow_html=True,
+        )
         escolhido = st.selectbox("Qual cargo você vai disputar?", nomes_cargos)
         cargo = next(c for c in resultado["cargos"] if c["nome"] == escolhido)
+        materias = cargo["materias"]
 
-        st.markdown(f"### Matérias ({len(cargo['materias'])})")
-        for materia in cargo["materias"]:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Disciplinas", len(materias))
+        c2.metric("Questões", numero(soma(materias, "questoes")) )
+        c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
+
+        st.markdown("### Quantas questões cai de cada disciplina")
+        st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
+
+        st.markdown("### Conteúdo de cada disciplina")
+        for materia in materias:
             qtd = len(materia["topicos"])
             st.markdown(
                 f"<div class='cartao'><b>{materia['nome']}</b>"
+                f"<span class='selo'>{numero(materia.get('questoes'))} questões</span>"
                 f"<span class='selo'>{qtd} tópicos</span></div>",
                 unsafe_allow_html=True,
             )
@@ -235,10 +327,10 @@ else:
 
     with aba_simulado:
         banco = st.session_state["banco"]
-        nomes_materias = [m["nome"] for m in cargo["materias"]]
+        nomes_materias = [m["nome"] for m in materias]
         materia_escolhida = st.selectbox("Matéria do simulado", nomes_materias)
+        materia = next(m for m in materias if m["nome"] == materia_escolhida)
         quantidade = st.slider("Quantidade de questões", 3, 10, 5)
-        materia = next(m for m in cargo["materias"] if m["nome"] == materia_escolhida)
 
         usar_banco = st.checkbox(
             "Usar questões reais do banco quando houver", value=True
