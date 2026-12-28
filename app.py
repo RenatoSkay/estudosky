@@ -468,15 +468,39 @@ def limpar_estado_edital():
     st.session_state["banco"] = []
 
 
+def ir_para(tela):
+    st.session_state["tela"] = tela
+    st.rerun()
+
+
+def voltar_ao_inicio():
+    limpar_estado_edital()
+    ir_para("inicio")
+
+
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
+if "tela" not in st.session_state:
+    st.session_state["tela"] = "inicio"
 
-aba_edital, aba_provas, aba_simulado, aba_mapa = st.tabs(
-    ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado", "🧠 Mapa mental"]
-)
+tela = st.session_state["tela"]
+resultado = st.session_state.get("resultado")
 
-# ---------------- Aba 1: edital ----------------
-with aba_edital:
+# ---------------- Página inicial ----------------
+if tela == "inicio":
+    st.markdown("### O que você quer fazer?")
+    col_novo, col_salvos = st.columns(2)
+    if col_novo.button("➕ Adicionar novo edital", use_container_width=True, type="primary"):
+        ir_para("novo")
+    if col_salvos.button("📂 Ver editais já adicionados", use_container_width=True):
+        ir_para("salvos")
+    st.stop()
+
+# ---------------- Novo edital ----------------
+if tela == "novo":
+    if st.button("⬅️ Voltar ao início"):
+        voltar_ao_inicio()
+    st.markdown("### Adicionar novo edital")
     arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
     if arquivo is not None:
         if st.button("Ler edital", type="primary"):
@@ -487,118 +511,123 @@ with aba_edital:
                     limpar_estado_edital()
                     st.session_state["resultado"] = resultado_novo
                     st.session_state["edital_id"] = salvar_edital(resultado_novo)
+                    ir_para("estudo")
                 except Exception as erro:
                     st.error("Erro completo: " + str(erro))
+    st.stop()
 
+# ---------------- Editais já adicionados ----------------
+if tela == "salvos":
+    if st.button("⬅️ Voltar ao início"):
+        voltar_ao_inicio()
+    st.markdown("### Seus editais salvos")
     try:
         salvos = listar_editais()
-    except Exception:
+    except Exception as erro_nuvem:
         salvos = []
-    if salvos:
-        if st.session_state.get("resultado"):
-            if st.button("⬅️ Escolher outro edital"):
-                limpar_estado_edital()
-                st.rerun()
-        st.markdown("### Seus editais salvos")
-        for e in salvos:
-            col_a, col_b = st.columns([5, 1])
-            if col_a.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
-                limpar_estado_edital()
-                st.session_state["resultado"] = e["resultado"]
-                st.session_state["edital_id"] = e["id"]
+        st.warning(f"Não consegui carregar os editais: {erro_nuvem}")
+    if not salvos:
+        st.info("Você ainda não adicionou nenhum edital.")
+    for e in salvos:
+        col_a, col_b = st.columns([5, 1])
+        if col_a.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
+            limpar_estado_edital()
+            st.session_state["resultado"] = e["resultado"]
+            st.session_state["edital_id"] = e["id"]
+            try:
+                st.session_state["banco"] = carregar_banco(e["id"])
+            except Exception as erro_nuvem:
+                st.warning(f"Não consegui carregar as questões: {erro_nuvem}")
+            ir_para("estudo")
+        if col_b.button("🗑️", key=f"apagar_{e['id']}", help="Apagar este edital"):
+            st.session_state["confirmar_apagar"] = e["id"]
+            st.rerun()
+        if st.session_state.get("confirmar_apagar") == e["id"]:
+            st.warning(
+                "Apagar este edital e todas as questões dele? "
+                "Não dá para desfazer."
+            )
+            c_sim, c_nao = st.columns(2)
+            if c_sim.button("Sim, apagar", key=f"sim_{e['id']}", type="primary"):
                 try:
-                    st.session_state["banco"] = carregar_banco(e["id"])
+                    apagar_edital(e["id"])
                 except Exception as erro_nuvem:
-                    st.warning(f"Não consegui carregar as questões: {erro_nuvem}")
+                    st.warning(f"Não consegui apagar: {erro_nuvem}")
+                st.session_state.pop("confirmar_apagar", None)
                 st.rerun()
-            if col_b.button("🗑️", key=f"apagar_{e['id']}", help="Apagar este edital"):
-                st.session_state["confirmar_apagar"] = e["id"]
+            if c_nao.button("Cancelar", key=f"nao_{e['id']}"):
+                st.session_state.pop("confirmar_apagar", None)
                 st.rerun()
-            if st.session_state.get("confirmar_apagar") == e["id"]:
-                st.warning(
-                    "Apagar este edital e todas as questões dele? "
-                    "Não dá para desfazer."
-                )
-                c_sim, c_nao = st.columns(2)
-                if c_sim.button("Sim, apagar", key=f"sim_{e['id']}", type="primary"):
-                    try:
-                        apagar_edital(e["id"])
-                    except Exception as erro_nuvem:
-                        st.warning(f"Não consegui apagar: {erro_nuvem}")
-                    if st.session_state.get("edital_id") == e["id"]:
-                        limpar_estado_edital()
-                    st.session_state.pop("confirmar_apagar", None)
-                    st.rerun()
-                if c_nao.button("Cancelar", key=f"nao_{e['id']}"):
-                    st.session_state.pop("confirmar_apagar", None)
-                    st.rerun()
+    st.stop()
 
-resultado = st.session_state.get("resultado")
-
+# ---------------- Estudo: as quatro abas ----------------
 if not resultado:
-    with aba_provas:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
-    with aba_simulado:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
-    with aba_mapa:
-        st.info("Primeiro leia ou abra um edital na aba Edital.")
-else:
-    banca = resultado["banca"]
-    nomes_cargos = [cargo["nome"] for cargo in resultado["cargos"]]
+    voltar_ao_inicio()
 
-    with aba_edital:
+if st.button("⬅️ Voltar ao início"):
+    voltar_ao_inicio()
+
+aba_edital, aba_provas, aba_simulado, aba_mapa = st.tabs(
+    ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado", "🧠 Mapa mental"]
+)
+
+# ---------------- Aba 1: edital ----------------
+banca = resultado["banca"]
+nomes_cargos = [cargo["nome"] for cargo in resultado["cargos"]]
+
+with aba_edital:
+    st.markdown(
+        f"### Banca <span class='selo'>{banca}</span>",
+        unsafe_allow_html=True,
+    )
+    escolhido = st.selectbox("Qual cargo você vai disputar?", nomes_cargos)
+    cargo = next(c for c in resultado["cargos"] if c["nome"] == escolhido)
+    materias = cargo["materias"]
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Disciplinas", len(materias))
+    c2.metric("Questões", numero(soma(materias, "questoes")))
+    c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
+
+    st.markdown("### Quantas questões cai de cada disciplina")
+    st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
+
+    st.markdown("### Conteúdo de cada disciplina")
+    for materia in materias:
+        qtd = len(materia["topicos"])
         st.markdown(
-            f"### Banca <span class='selo'>{banca}</span>",
+            f"<div class='cartao'><b>{materia['nome']}</b>"
+            f"<span class='selo'>{numero(materia.get('questoes'))} questões</span>"
+            f"<span class='selo'>{qtd} tópicos</span></div>",
             unsafe_allow_html=True,
         )
-        escolhido = st.selectbox("Qual cargo você vai disputar?", nomes_cargos)
-        cargo = next(c for c in resultado["cargos"] if c["nome"] == escolhido)
-        materias = cargo["materias"]
+        with st.expander("Ver tópicos"):
+            for topico in materia["topicos"]:
+                st.write("- " + topico)
 
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Disciplinas", len(materias))
-        c2.metric("Questões", numero(soma(materias, "questoes")))
-        c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
-
-        st.markdown("### Quantas questões cai de cada disciplina")
-        st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
-
-        st.markdown("### Conteúdo de cada disciplina")
-        for materia in materias:
-            qtd = len(materia["topicos"])
-            st.markdown(
-                f"<div class='cartao'><b>{materia['nome']}</b>"
-                f"<span class='selo'>{numero(materia.get('questoes'))} questões</span>"
-                f"<span class='selo'>{qtd} tópicos</span></div>",
-                unsafe_allow_html=True,
-            )
-            with st.expander("Ver tópicos"):
-                for topico in materia["topicos"]:
-                    st.write("- " + topico)
-
-    # ---------------- Aba 2: provas ----------------
-    with aba_provas:
-        st.write(
-            "Baixe provas de guarda municipal e envie os PDFs aqui. "
-            "Se tiver o gabarito, envie junto."
-        )
-        busca = banca + " guarda municipal prova pdf"
-        col1, col2, col3 = st.columns(3)
-        col1.link_button(
-            "PCI Concursos",
-            "https://www.pciconcursos.com.br/provas/",
-            use_container_width=True,
-        )
-        col2.link_button(
-            "QConcursos",
-            "https://www.qconcursos.com/questoes-de-concursos/provas",
-            use_container_width=True,
-        )
-        col3.link_button(
-            "Google",
-            "https://www.google.com/search?q=" + busca.replace(" ", "+"),
-            use_container_width=True,
-        )
+# ---------------- Aba 2: provas ----------------
+with aba_provas:
+    st.write(
+        "Baixe provas de guarda municipal e envie os PDFs aqui. "
+        "Se tiver o gabarito, envie junto."
+    )
+    busca = banca + " guarda municipal prova pdf"
+    col1, col2, col3 = st.columns(3)
+    col1.link_button(
+        "PCI Concursos",
+        "https://www.pciconcursos.com.br/provas/",
+        use_container_width=True,
+    )
+    col2.link_button(
+        "QConcursos",
+        "https://www.qconcursos.com/questoes-de-concursos/provas",
+        use_container_width=True,
+    )
+    col3.link_button(
+        "Google",
+        "https://www.google.com/search?q=" + busca.replace(" ", "+"),
+        use_container_width=True,
+    )
 
         provas = st.file_uploader(
             "PDFs de provas", type="pdf",
