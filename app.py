@@ -631,4 +631,3 @@ else:
                             st.markdown(f"{marca} {texto_alt}  \n*{comentario}*")
                         st.caption("Comentários feitos por IA, confira com atenção.")
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
-            
