@@ -502,6 +502,17 @@ else:
                                 or alvo in (q.get("materia") or "").lower()
                             )
                         ]
+                        if any(p in alvo for p in ("regional", "local", "município", "municipio")):
+                            candidatas = [
+                                q for q in candidatas
+                                if any(
+                                    c in (
+                                        str(q.get("enunciado")) + " "
+                                        + " ".join(map(str, q.get("alternativas") or []))
+                                    ).lower()
+                                    for c in ("parnaíba", "parnaiba")
+                                )
+                            ]
                         random.shuffle(candidatas)
                         for q in candidatas[:quantidade]:
                             q = dict(q)
