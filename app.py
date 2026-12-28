@@ -594,9 +594,14 @@ with aba_edital:
     modo = st.session_state.get("modo_edital")
     if st.session_state.get("resultado"):
         modo = "aberto"
-        if st.button("🏠 Voltar ao menu inicial", use_container_width=True):
+        v1, v2 = st.columns(2)
+        if v1.button("🏠 Voltar ao menu inicial", use_container_width=True):
             limpar_estado_edital()
             st.session_state.pop("modo_edital", None)
+            st.rerun()
+        if v2.button("📂 Voltar aos editais salvos", use_container_width=True):
+            limpar_estado_edital()
+            st.session_state["modo_edital"] = "salvos"
             st.rerun()
     else:
         b1, b2 = st.columns(2)
