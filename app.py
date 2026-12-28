@@ -167,7 +167,8 @@ def gerar_simulado(banca, cargo, materia, topicos, quantidade):
     return pedir_json(instrucao)["questoes"]
 
 
-def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=None, nome_gabarito=None):
+def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo,
+                     materias_edital=None, nome_gabarito=None):
     instrucao = (
         "Abaixo está o texto de uma prova de concurso e, quando houver, o "
         "texto do gabarito. Extraia as questões de múltipla escolha, copiando "
@@ -301,87 +302,6 @@ def desenhar_mapa(materia, ramos):
     )
     altura = 160 + ((len(ramos) + 1) // 2) * 420
     return corpo, altura
-
-
-def desenhar_mapa_antigo(materia, ramos):
-    largura, altura = 1100, 100 + max(len(ramos), 1) * 0
-    total_itens = sum(len(r.get("itens", [])) for r in ramos)
-    altura = max(700, 90 * max(total_itens, len(ramos)) // 1 + 120)
-    cx, cy = largura / 2, altura / 2
-    raio_ramo, raio_item = 190, 430
-
-    partes = [
-        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "
-        "width='100%' style='font-family:Arial,Helvetica,sans-serif'>",
-        f"<rect width='{largura}' height='{altura}' fill='white'/>",
-    ]
-
-    n = max(len(ramos), 1)
-    for i, ramo in enumerate(ramos):
-        cor = CORES_RAMOS[i % len(CORES_RAMOS)]
-        ang = -math.pi / 2 + 2 * math.pi * i / n
-        bx = cx + raio_ramo * math.cos(ang)
-        by = cy + raio_ramo * math.sin(ang) * (altura / largura) * 1.6
-        partes.append(
-            f"<line x1='{cx}' y1='{cy}' x2='{bx}' y2='{by}' "
-            f"stroke='{cor}' stroke-width='4'/>"
-        )
-
-        itens = ramo.get("itens", [])
-        m = max(len(itens), 1)
-        abertura = min(math.pi / 2.2, 0.5 * m)
-        for j, item in enumerate(itens):
-            desvio = 0 if m == 1 else -abertura / 2 + abertura * j / (m - 1)
-            a2 = ang + desvio
-            ix = cx + raio_item * math.cos(a2) * 1.15
-            iy = cy + raio_item * math.sin(a2) * (altura / largura) * 1.7
-            ix = min(max(ix, 90), largura - 90)
-            iy = min(max(iy, 30), altura - 30)
-            partes.append(
-                f"<line x1='{bx}' y1='{by}' x2='{ix}' y2='{iy}' "
-                f"stroke='{cor}' stroke-width='2'/>"
-            )
-            linhas = quebrar_texto(item, 24)
-            h = 18 * len(linhas) + 12
-            partes.append(
-                f"<rect x='{ix - 84}' y='{iy - h / 2}' width='168' height='{h}' "
-                f"rx='8' fill='white' stroke='{cor}' stroke-width='1.5'/>"
-            )
-            for k, linha in enumerate(linhas):
-                ty = iy - h / 2 + 18 + 18 * k
-                partes.append(
-                    f"<text x='{ix}' y='{ty}' font-size='13' fill='#1f2937' "
-                    f"text-anchor='middle'>{html_lib.escape(linha)}</text>"
-                )
-
-        linhas_r = quebrar_texto(ramo.get("nome", ""), 18)
-        hr = 20 * len(linhas_r) + 14
-        partes.append(
-            f"<rect x='{bx - 80}' y='{by - hr / 2}' width='160' height='{hr}' "
-            f"rx='12' fill='{cor}'/>"
-        )
-        for k, linha in enumerate(linhas_r):
-            ty = by - hr / 2 + 22 + 20 * k
-            partes.append(
-                f"<text x='{bx}' y='{ty}' font-size='15' font-weight='bold' "
-                f"fill='white' text-anchor='middle'>{html_lib.escape(linha)}</text>"
-            )
-
-    linhas_c = quebrar_texto(materia, 16)
-    hc = 24 * len(linhas_c) + 24
-    partes.append(
-        f"<rect x='{cx - 100}' y='{cy - hc / 2}' width='200' height='{hc}' "
-        "rx='20' fill='#1e3a8a'/>"
-    )
-    for k, linha in enumerate(linhas_c):
-        ty = cy - hc / 2 + 30 + 24 * k
-        partes.append(
-            f"<text x='{cx}' y='{ty}' font-size='19' font-weight='bold' "
-            f"fill='white' text-anchor='middle'>{html_lib.escape(linha)}</text>"
-        )
-
-    partes.append("</svg>")
-    return "".join(partes), altura
 
 
 def mostrar_mapa(corpo, altura, titulo):
@@ -556,7 +476,6 @@ aba_edital, aba_provas, aba_simulado, aba_mapa = st.tabs(
 )
 
 # ---------------- Aba 1: edital ----------------
-
 with aba_edital:
     arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
     if arquivo is not None:
@@ -575,7 +494,6 @@ with aba_edital:
         salvos = listar_editais()
     except Exception:
         salvos = []
-
     if salvos:
         if st.session_state.get("resultado"):
             if st.button("⬅️ Escolher outro edital"):
@@ -659,7 +577,6 @@ else:
                     st.write("- " + topico)
 
     # ---------------- Aba 2: provas ----------------
-
     with aba_provas:
         st.write(
             "Baixe provas de guarda municipal e envie os PDFs aqui. "
@@ -753,6 +670,7 @@ else:
                     if cn.button("Cancelar", key=f"nao_prova_{indice}"):
                         st.session_state.pop("confirmar_prova", None)
                         st.rerun()
+
             with st.expander("Ver questões extraídas"):
                 for i, q in enumerate(banco):
                     tem = "com gabarito" if q.get("correta") is not None else "sem gabarito"
@@ -770,14 +688,12 @@ else:
                 st.rerun()
 
     # ---------------- Aba 3: simulado ----------------
-
     with aba_simulado:
         banco = st.session_state["banco"]
         nomes_materias = [m["nome"] for m in materias]
         materia_escolhida = st.selectbox("Matéria do simulado", nomes_materias)
         materia = next(m for m in materias if m["nome"] == materia_escolhida)
         quantidade = st.slider("Quantidade de questões", 3, 10, 5)
-
         usar_banco = st.checkbox(
             "Usar questões reais do banco quando houver", value=True
         )
@@ -848,7 +764,6 @@ else:
                     respostas.append(escolha)
                     st.divider()
                 corrigir = st.form_submit_button("Corrigir simulado", type="primary")
-
             if corrigir:
                 st.session_state["respostas"] = respostas
                 st.session_state["corrigido"] = True
@@ -867,9 +782,7 @@ else:
                             f"Questão {i + 1}: a certa era " + q["alternativas"][certa]
                         )
                     st.caption(q.get("explicacao", ""))
-                    if st.button(
-                        "Comentar as alternativas", key=f"comentar_{i}"
-                    ):
+                    if st.button("Comentar as alternativas", key=f"comentar_{i}"):
                         with st.spinner("Comentando..."):
                             try:
                                 q["comentarios"] = comentar_questao(q)
@@ -887,7 +800,6 @@ else:
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
 
     # ---------------- Aba 4: mapa mental ----------------
-
     with aba_mapa:
         materia_mapa = st.selectbox(
             "Matéria do mapa mental", [m["nome"] for m in materias], key="materia_mapa"
@@ -907,11 +819,5 @@ else:
         ramos = st.session_state.get(chave_mapa)
         if ramos:
             corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
-            pagina_mapa = mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
-            st.download_button(
-                "Baixar o mapa (abre no navegador e imprime)",
-                data=pagina_mapa,
-                file_name="mapa-mental.html",
-                mime="text/html",
-            )
+            mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
             st.caption("Mapa feito por IA a partir dos tópicos do edital.")
