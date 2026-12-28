@@ -8,8 +8,53 @@ from google.genai import types
 
 MODELO = "gemini-3.5-flash-lite"
 
-st.set_page_config(page_title="Estudo para Concursos", page_icon="📚")
-st.title("📚 Estudo para Concursos")
+st.set_page_config(
+    page_title="Estudo para Concursos",
+    page_icon="📚",
+    layout="centered",
+)
+
+st.markdown(
+    """
+    <style>
+    .block-container {padding-top: 2rem; max-width: 820px;}
+    .topo {
+        background: linear-gradient(135deg, #1e3a8a, #2563eb);
+        padding: 1.6rem 1.8rem;
+        border-radius: 16px;
+        color: white;
+        margin-bottom: 1.2rem;
+    }
+    .topo h1 {color: white; margin: 0; font-size: 1.9rem;}
+    .topo p {margin: 0.3rem 0 0 0; opacity: 0.9;}
+    .cartao {
+        border: 1px solid rgba(128,128,128,0.25);
+        border-radius: 12px;
+        padding: 0.9rem 1.1rem;
+        margin-bottom: 0.7rem;
+    }
+    .cartao b {font-size: 1.02rem;}
+    .selo {
+        display: inline-block;
+        background: #dbeafe;
+        color: #1e3a8a;
+        border-radius: 999px;
+        padding: 0.1rem 0.7rem;
+        font-size: 0.8rem;
+        margin-left: 0.4rem;
+    }
+    div.stButton > button {
+        border-radius: 10px;
+        font-weight: 600;
+    }
+    </style>
+    <div class="topo">
+        <h1>📚 Estudo para Concursos</h1>
+        <p>Envie o edital, estude as matérias e faça simulados.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource
@@ -88,158 +133,186 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo):
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
 
-# ---------------- Passo 1: ler o edital ----------------
+aba_edital, aba_provas, aba_simulado = st.tabs(
+    ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado"]
+)
 
-st.header("1. Edital")
-arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
+# ---------------- Aba 1: edital ----------------
 
-if arquivo is not None:
-    if st.button("Ler edital"):
-        with st.spinner("Lendo o edital, pode levar um minuto..."):
-            texto = extrair_texto(arquivo)
-            try:
-                st.session_state["resultado"] = analisar_edital(texto)
-                st.session_state.pop("simulado", None)
-            except Exception as erro:
-                st.error("Erro completo: " + str(erro))
+with aba_edital:
+    arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
+
+    if arquivo is not None:
+        if st.button("Ler edital", type="primary"):
+            with st.spinner("Lendo o edital, pode levar um minuto..."):
+                texto = extrair_texto(arquivo)
+                try:
+                    st.session_state["resultado"] = analisar_edital(texto)
+                    st.session_state.pop("simulado", None)
+                except Exception as erro:
+                    st.error("Erro completo: " + str(erro))
 
 resultado = st.session_state.get("resultado")
 
-if resultado:
+if not resultado:
+    with aba_provas:
+        st.info("Primeiro leia um edital na aba Edital.")
+    with aba_simulado:
+        st.info("Primeiro leia um edital na aba Edital.")
+else:
     banca = resultado["banca"]
-    st.subheader("Banca: " + banca)
-
     nomes_cargos = [cargo["nome"] for cargo in resultado["cargos"]]
-    escolhido = st.selectbox("Qual cargo você vai disputar?", nomes_cargos)
-    cargo = next(c for c in resultado["cargos"] if c["nome"] == escolhido)
 
-    st.markdown("### Matérias e tópicos")
-    for materia in cargo["materias"]:
-        with st.expander(materia["nome"]):
-            for topico in materia["topicos"]:
-                st.write("- " + topico)
+    with aba_edital:
+        st.markdown(f"### Banca <span class='selo'>{banca}</span>", unsafe_allow_html=True)
+        escolhido = st.selectbox("Qual cargo você vai disputar?", nomes_cargos)
+        cargo = next(c for c in resultado["cargos"] if c["nome"] == escolhido)
 
-    # ---------------- Passo 2: provas reais ----------------
+        st.markdown(f"### Matérias ({len(cargo['materias'])})")
+        for materia in cargo["materias"]:
+            qtd = len(materia["topicos"])
+            st.markdown(
+                f"<div class='cartao'><b>{materia['nome']}</b>"
+                f"<span class='selo'>{qtd} tópicos</span></div>",
+                unsafe_allow_html=True,
+            )
+            with st.expander("Ver tópicos"):
+                for topico in materia["topicos"]:
+                    st.write("- " + topico)
 
-    st.header("2. Provas anteriores")
-    st.write(
-        "Procure provas de guarda municipal no site da banca ou em sites "
-        "como PCI Concursos e QConcursos, baixe os PDFs e envie aqui. "
-        "Se tiver o gabarito, envie junto."
-    )
-    busca = banca + " guarda municipal prova pdf"
-    st.link_button(
-        "Buscar no PCI Concursos",
-        "https://www.pciconcursos.com.br/provas/",
-    )
-    st.link_button(
-        "Buscar no QConcursos",
-        "https://www.qconcursos.com/questoes-de-concursos/provas",
-    )
-    st.link_button(
-        "Buscar no Google",
-        "https://www.google.com/search?q=" + busca.replace(" ", "+"),
-    )
-    provas = st.file_uploader(
-        "PDFs de provas", type="pdf", accept_multiple_files=True, key="provas"
-    )
-    gabaritos = st.file_uploader(
-        "PDFs de gabaritos (opcional)", type="pdf",
-        accept_multiple_files=True, key="gabaritos",
-    )
+    # ---------------- Aba 2: provas ----------------
 
-    if provas and st.button("Extrair questões das provas"):
-        texto_gabaritos = "\n".join(extrair_texto(g) for g in gabaritos)
-        for prova in provas:
-            with st.spinner(f"Lendo {prova.name}..."):
-                try:
-                    texto_prova = extrair_texto(prova)
-                    novas = extrair_questoes(
-                        texto_prova[:60000], texto_gabaritos[:20000], prova.name
-                    )
-                    st.session_state["banco"].extend(novas)
-                    st.success(f"{prova.name}: {len(novas)} questões.")
-                except Exception as erro:
-                    st.error(f"{prova.name}: erro completo: {erro}")
-
-    banco = st.session_state["banco"]
-    st.caption(f"Banco de questões desta sessão: {len(banco)} questões.")
-
-    # ---------------- Passo 3: simulado ----------------
-
-    st.header("3. Simulado")
-    nomes_materias = [m["nome"] for m in cargo["materias"]]
-    materia_escolhida = st.selectbox("Matéria do simulado", nomes_materias)
-    quantidade = st.slider("Quantidade de questões", 3, 10, 5)
-    materia = next(m for m in cargo["materias"] if m["nome"] == materia_escolhida)
-
-    usar_banco = st.checkbox(
-        "Usar questões reais do banco quando houver", value=True
-    )
-
-    if st.button("Gerar simulado"):
-        with st.spinner("Montando o simulado..."):
-            try:
-                simulado = []
-                if usar_banco:
-                    palavras = materia_escolhida.lower().split()
-                    candidatas = [
-                        q for q in banco
-                        if q.get("correta") is not None
-                        and any(p in q["materia"].lower() for p in palavras if len(p) > 3)
-                    ]
-                    random.shuffle(candidatas)
-                    for q in candidatas[:quantidade]:
-                        q = dict(q)
-                        q["explicacao"] = "Questão real, de: " + q["origem"]
-                        simulado.append(q)
-                faltam = quantidade - len(simulado)
-                if faltam > 0:
-                    geradas = gerar_simulado(
-                        banca, escolhido, materia_escolhida,
-                        materia["topicos"], faltam,
-                    )
-                    for q in geradas:
-                        q["origem"] = "Gerada por IA"
-                    simulado.extend(geradas)
-                st.session_state["simulado"] = simulado
-            except Exception as erro:
-                st.error("Erro completo: " + str(erro))
-
-    simulado = st.session_state.get("simulado")
-
-    if simulado:
-        st.caption(
-            "Cada questão mostra a origem. As geradas por IA podem conter erros."
+    with aba_provas:
+        st.write(
+            "Baixe provas de guarda municipal e envie os PDFs aqui. "
+            "Se tiver o gabarito, envie junto."
         )
-        with st.form("form_simulado"):
-            respostas = []
-            for i, q in enumerate(simulado):
-                st.markdown(
-                    f"**Questão {i + 1}** ({q['origem']}). {q['enunciado']}"
-                )
-                escolha = st.radio(
-                    "Alternativas",
-                    range(len(q["alternativas"])),
-                    format_func=lambda n, q=q: q["alternativas"][n],
-                    index=None,
-                    key=f"questao_{i}",
-                    label_visibility="collapsed",
-                )
-                respostas.append(escolha)
-            corrigir = st.form_submit_button("Corrigir simulado")
+        busca = banca + " guarda municipal prova pdf"
+        col1, col2, col3 = st.columns(3)
+        col1.link_button(
+            "PCI Concursos",
+            "https://www.pciconcursos.com.br/provas/",
+            use_container_width=True,
+        )
+        col2.link_button(
+            "QConcursos",
+            "https://www.qconcursos.com/questoes-de-concursos/provas",
+            use_container_width=True,
+        )
+        col3.link_button(
+            "Google",
+            "https://www.google.com/search?q=" + busca.replace(" ", "+"),
+            use_container_width=True,
+        )
 
-        if corrigir:
-            acertos = 0
-            for i, q in enumerate(simulado):
-                certa = q["correta"]
-                if respostas[i] == certa:
-                    acertos += 1
-                    st.success(f"Questão {i + 1}: acertou.")
-                else:
-                    st.error(
-                        f"Questão {i + 1}: a certa era "
-                        + q["alternativas"][certa]
+        provas = st.file_uploader(
+            "PDFs de provas", type="pdf",
+            accept_multiple_files=True, key="provas",
+        )
+        gabaritos = st.file_uploader(
+            "PDFs de gabaritos (opcional)", type="pdf",
+            accept_multiple_files=True, key="gabaritos",
+        )
+
+        if provas and st.button("Extrair questões das provas", type="primary"):
+            texto_gabaritos = "\n".join(extrair_texto(g) for g in gabaritos)
+            for prova in provas:
+                with st.spinner(f"Lendo {prova.name}..."):
+                    try:
+                        texto_prova = extrair_texto(prova)
+                        novas = extrair_questoes(
+                            texto_prova[:60000], texto_gabaritos[:20000], prova.name
+                        )
+                        st.session_state["banco"].extend(novas)
+                        st.success(f"{prova.name}: {len(novas)} questões.")
+                    except Exception as erro:
+                        st.error(f"{prova.name}: erro completo: {erro}")
+
+        banco = st.session_state["banco"]
+        st.metric("Questões no banco desta sessão", len(banco))
+
+    # ---------------- Aba 3: simulado ----------------
+
+    with aba_simulado:
+        banco = st.session_state["banco"]
+        nomes_materias = [m["nome"] for m in cargo["materias"]]
+        materia_escolhida = st.selectbox("Matéria do simulado", nomes_materias)
+        quantidade = st.slider("Quantidade de questões", 3, 10, 5)
+        materia = next(m for m in cargo["materias"] if m["nome"] == materia_escolhida)
+
+        usar_banco = st.checkbox(
+            "Usar questões reais do banco quando houver", value=True
+        )
+
+        if st.button("Gerar simulado", type="primary"):
+            with st.spinner("Montando o simulado..."):
+                try:
+                    simulado = []
+                    if usar_banco:
+                        palavras = materia_escolhida.lower().split()
+                        candidatas = [
+                            q for q in banco
+                            if q.get("correta") is not None
+                            and any(
+                                p in q["materia"].lower()
+                                for p in palavras if len(p) > 3
+                            )
+                        ]
+                        random.shuffle(candidatas)
+                        for q in candidatas[:quantidade]:
+                            q = dict(q)
+                            q["explicacao"] = "Questão real, de: " + q["origem"]
+                            simulado.append(q)
+                    faltam = quantidade - len(simulado)
+                    if faltam > 0:
+                        geradas = gerar_simulado(
+                            banca, escolhido, materia_escolhida,
+                            materia["topicos"], faltam,
+                        )
+                        for q in geradas:
+                            q["origem"] = "Gerada por IA"
+                        simulado.extend(geradas)
+                    st.session_state["simulado"] = simulado
+                except Exception as erro:
+                    st.error("Erro completo: " + str(erro))
+
+        simulado = st.session_state.get("simulado")
+
+        if simulado:
+            st.caption(
+                "Cada questão mostra a origem. As geradas por IA podem conter erros."
+            )
+            with st.form("form_simulado"):
+                respostas = []
+                for i, q in enumerate(simulado):
+                    st.markdown(
+                        f"**Questão {i + 1}** <span class='selo'>{q['origem']}</span>"
+                        f"<br>{q['enunciado']}",
+                        unsafe_allow_html=True,
                     )
-                st.caption(q["explicacao"])
-            st.subheader(f"Resultado: {acertos} de {len(simulado)}")
+                    escolha = st.radio(
+                        "Alternativas",
+                        range(len(q["alternativas"])),
+                        format_func=lambda n, q=q: q["alternativas"][n],
+                        index=None,
+                        key=f"questao_{i}",
+                        label_visibility="collapsed",
+                    )
+                    respostas.append(escolha)
+                    st.divider()
+                corrigir = st.form_submit_button("Corrigir simulado", type="primary")
+
+            if corrigir:
+                acertos = 0
+                for i, q in enumerate(simulado):
+                    certa = q["correta"]
+                    if respostas[i] == certa:
+                        acertos += 1
+                        st.success(f"Questão {i + 1}: acertou.")
+                    else:
+                        st.error(
+                            f"Questão {i + 1}: a certa era "
+                            + q["alternativas"][certa]
+                        )
+                    st.caption(q["explicacao"])
+                st.metric("Resultado", f"{acertos} de {len(simulado)}")
