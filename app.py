@@ -241,12 +241,16 @@ CORES_RAMOS = [
 
 def gerar_mapa(materia, topicos):
     instrucao = (
-        f"Monte um mapa mental da matéria {materia} de concurso público, "
-        "usando somente os tópicos abaixo. Agrupe os tópicos em 4 a 7 "
-        "ramos principais com nomes curtos (até 4 palavras). Dentro de cada "
-        "ramo, coloque de 2 a 5 itens curtos (até 6 palavras cada). Não "
-        "invente leis nem artigos. Responda somente com JSON neste formato: "
-        '{"ramos": [{"nome": "...", "itens": ["...", "..."]}]} '
+        f"Monte um mapa mental ilustrado da matéria {materia} de concurso "
+        "público, usando somente os tópicos abaixo. Agrupe os tópicos em 4 "
+        "a 6 ramos principais. Para cada ramo informe: um nome curto (até 4 "
+        "palavras); um emoji que represente bem o assunto; um resumo de uma "
+        "frase simples (até 20 palavras) explicando o assunto; e de 3 a 5 "
+        "itens, cada um com um emoji, um título curto (até 5 palavras) e uma "
+        "dica de memorização de até 12 palavras. Não invente leis nem "
+        "artigos. Responda somente com JSON neste formato: "
+        '{"ramos": [{"nome": "...", "emoji": "...", "resumo": "...", '
+        '"itens": [{"emoji": "...", "titulo": "...", "dica": "..."}]}]} '
         "Os tópicos são: " + "; ".join(topicos)
     )
     return pedir_json(instrucao)["ramos"]
@@ -267,6 +271,39 @@ def quebrar_texto(texto, limite):
 
 
 def desenhar_mapa(materia, ramos):
+    esc = html_lib.escape
+    cartoes = []
+    for i, ramo in enumerate(ramos):
+        cor = CORES_RAMOS[i % len(CORES_RAMOS)]
+        itens_html = ""
+        for item in ramo.get("itens", []):
+            if not isinstance(item, dict):
+                item = {"emoji": "📌", "titulo": str(item), "dica": ""}
+            itens_html += (
+                "<div class='item'>"
+                f"<span class='ie'>{esc(str(item.get('emoji') or '📌'))}</span>"
+                "<div>"
+                f"<b>{esc(str(item.get('titulo', '')))}</b>"
+                f"<small>{esc(str(item.get('dica', '')))}</small>"
+                "</div></div>"
+            )
+        cartoes.append(
+            f"<div class='ramo' style='border-color:{cor}'>"
+            f"<div class='cab' style='background:{cor}'>"
+            f"<span class='re'>{esc(str(ramo.get('emoji') or '📚'))}</span>"
+            f"<span>{esc(str(ramo.get('nome', '')))}</span></div>"
+            f"<p class='resumo'>{esc(str(ramo.get('resumo', '')))}</p>"
+            f"{itens_html}</div>"
+        )
+    corpo = (
+        "<div class='centro'>🧠 " + esc(materia) + "</div>"
+        "<div class='grade'>" + "".join(cartoes) + "</div>"
+    )
+    altura = 160 + ((len(ramos) + 1) // 2) * 420
+    return corpo, altura
+
+
+def desenhar_mapa_antigo(materia, ramos):
     largura, altura = 1100, 100 + max(len(ramos), 1) * 0
     total_itens = sum(len(r.get("itens", [])) for r in ramos)
     altura = max(700, 90 * max(total_itens, len(ramos)) // 1 + 120)
@@ -347,21 +384,37 @@ def desenhar_mapa(materia, ramos):
     return "".join(partes), altura
 
 
-def mostrar_mapa(svg, altura, titulo):
+def mostrar_mapa(corpo, altura, titulo):
     pagina = (
         "<html><head><meta charset='utf-8'><title>"
         + html_lib.escape(titulo)
-        + "</title><style>@page{size:landscape;margin:10mm}"
-        "body{margin:0;font-family:Arial,sans-serif}"
-        ".barra{padding:8px}"
+        + "</title><style>@page{size:A4 landscape;margin:10mm}"
+        "body{margin:0;padding:12px;font-family:Arial,Helvetica,sans-serif;"
+        "background:#f8fafc;color:#1f2937}"
+        ".centro{background:#1e3a8a;color:white;font-size:22px;font-weight:700;"
+        "text-align:center;padding:18px;border-radius:18px;margin-bottom:16px}"
+        ".grade{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}"
+        ".ramo{background:white;border:3px solid;border-radius:16px;"
+        "overflow:hidden;break-inside:avoid}"
+        ".cab{color:white;font-weight:700;font-size:17px;padding:10px 14px;"
+        "display:flex;align-items:center;gap:10px}"
+        ".re{font-size:30px}"
+        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#475569}"
+        ".item{display:flex;gap:10px;align-items:flex-start;margin:8px 14px;"
+        "padding:8px;background:#f1f5f9;border-radius:10px}"
+        ".ie{font-size:24px}"
+        ".item b{display:block;font-size:14px}"
+        ".item small{display:block;font-size:12px;color:#64748b;margin-top:2px}"
+        "@media(max-width:640px){.grade{grid-template-columns:1fr}}"
+        ".barra{padding:4px 0 12px 0}"
         "button{background:#2563eb;color:white;border:0;border-radius:8px;"
         "padding:8px 16px;font-weight:600;cursor:pointer}"
         "@media print{.barra{display:none}}</style></head><body>"
         "<div class='barra'><button onclick='window.print()'>"
         "🖨️ Imprimir ou salvar em PDF</button></div>"
-        + svg + "</body></html>"
+        + corpo + "</body></html>"
     )
-    components.html(pagina, height=min(int(altura * 0.9) + 60, 900), scrolling=True)
+    components.html(pagina, height=min(int(altura), 1100), scrolling=True)
     return pagina
 
 
@@ -853,8 +906,8 @@ else:
 
         ramos = st.session_state.get(chave_mapa)
         if ramos:
-            svg, altura_svg = desenhar_mapa(materia_mapa, ramos)
-            pagina_mapa = mostrar_mapa(svg, altura_svg, "Mapa mental - " + materia_mapa)
+            corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
+            pagina_mapa = mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
             st.download_button(
                 "Baixar o mapa (abre no navegador e imprime)",
                 data=pagina_mapa,
