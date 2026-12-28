@@ -480,14 +480,7 @@ else:
         usar_banco = st.checkbox(
             "Usar questões reais do banco quando houver", value=True
         )
-        materias_banco = sorted(
-            {q.get("materia") or "?" for q in banco if q.get("correta") is not None}
-        )
-        filtro_materia = st.selectbox(
-            "Matéria das questões reais",
-            ["Qualquer matéria"] + materias_banco,
-            help="Só aparecem matérias de questões que têm gabarito.",
-        )
+        
 
         if st.button("Gerar simulado", type="primary"):
             with st.spinner("Montando o simulado..."):
@@ -497,11 +490,15 @@ else:
                         candidatas = [
                             q for q in banco if q.get("correta") is not None
                         ]
-                        if filtro_materia != "Qualquer matéria":
-                            candidatas = [
-                                q for q in candidatas
-                                if q.get("materia") == filtro_materia
-                            ]
+                        alvo = materia_escolhida.lower()
+                        candidatas = [
+                            q for q in candidatas
+                            if (q.get("materia") or "").strip()
+                            and (
+                                (q.get("materia") or "").lower() in alvo
+                                or alvo in (q.get("materia") or "").lower()
+                            )
+                        ]
                         random.shuffle(candidatas)
                         for q in candidatas[:quantidade]:
                             q = dict(q)
