@@ -488,6 +488,37 @@ def apagar_prova(edital_id, nome_prova):
     consulta.execute()
 
 
+def salvar_resultado(edital_id, materia, total, acertos, erradas):
+    cliente_supabase().table("resultados").insert(
+        {
+            "edital_id": edital_id,
+            "materia": materia,
+            "total": total,
+            "acertos": acertos,
+            "erradas": erradas,
+        }
+    ).execute()
+
+
+def listar_resultados(edital_id):
+    if edital_id is None:
+        return []
+    resposta = (
+        cliente_supabase().table("resultados")
+        .select("*").eq("edital_id", edital_id).order("id", desc=True).execute()
+    )
+    return resposta.data
+
+
+def apagar_resultados(edital_id, materia=None):
+    consulta = cliente_supabase().table("resultados").delete().eq(
+        "edital_id", edital_id
+    )
+    if materia:
+        consulta = consulta.eq("materia", materia)
+    consulta.execute()
+
+
 def limpar_banco_nuvem(edital_id=None):
     if edital_id is not None:
         cliente_supabase().table("questoes").delete().eq(
@@ -551,8 +582,8 @@ def limpar_estado_edital():
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
 
-aba_edital, aba_provas, aba_simulado, aba_mapa = st.tabs(
-    ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado", "🧠 Mapa mental"]
+aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho = st.tabs(
+    ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho"]
 )
 
 # ---------------- Aba 1: edital ----------------
@@ -623,6 +654,8 @@ if not resultado:
     with aba_simulado:
         st.info("Primeiro leia ou abra um edital na aba Edital.")
     with aba_mapa:
+        st.info("Primeiro leia ou abra um edital na aba Edital.")
+    with aba_desempenho:
         st.info("Primeiro leia ou abra um edital na aba Edital.")
 else:
     banca = resultado["banca"]
@@ -820,6 +853,7 @@ else:
                         and q.get("enunciado")
                     ]
                     st.session_state["simulado"] = simulado
+                    st.session_state["materia_do_simulado"] = materia_escolhida
                     st.session_state["corrigido"] = False
                 except Exception as erro:
                     st.error("Erro completo: " + str(erro))
@@ -852,6 +886,31 @@ else:
             if corrigir:
                 st.session_state["respostas"] = respostas
                 st.session_state["corrigido"] = True
+                acertos_n = 0
+                erradas_n = []
+                for i, q in enumerate(simulado):
+                    if respostas[i] == q["correta"]:
+                        acertos_n += 1
+                    else:
+                        erradas_n.append(
+                            {
+                                "enunciado": q["enunciado"],
+                                "alternativas": q["alternativas"],
+                                "correta": q["correta"],
+                                "marcada": respostas[i],
+                                "origem": q.get("origem"),
+                                "explicacao": q.get("explicacao", ""),
+                            }
+                        )
+                st.session_state["erradas_ultimo"] = erradas_n
+                try:
+                    salvar_resultado(
+                        st.session_state.get("edital_id"),
+                        st.session_state.get("materia_do_simulado", materia_escolhida),
+                        len(simulado), acertos_n, erradas_n,
+                    )
+                except Exception as erro_nuvem:
+                    st.warning(f"Não consegui salvar o resultado: {erro_nuvem}")
 
             if st.session_state.get("corrigido"):
                 respostas = st.session_state.get("respostas", [])
@@ -885,6 +944,26 @@ else:
                             st.markdown(f"{marca} {texto_alt}  \n*{comentario}*")
                         st.caption("Comentários feitos por IA, confira com atenção.")
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
+                if st.session_state.get("erradas_ultimo"):
+                    if st.button("🔁 Refazer só as que errei"):
+                        refazer = []
+                        for e in st.session_state["erradas_ultimo"]:
+                            refazer.append(
+                                {
+                                    "enunciado": e["enunciado"],
+                                    "alternativas": e["alternativas"],
+                                    "correta": e["correta"],
+                                    "origem": e.get("origem") or "Refazer",
+                                    "explicacao": e.get("explicacao", ""),
+                                }
+                            )
+                        st.session_state["simulado"] = refazer
+                        st.session_state["corrigido"] = False
+                        st.session_state.pop("erradas_ultimo", None)
+                        for k in list(st.session_state.keys()):
+                            if k.startswith("questao_"):
+                                st.session_state.pop(k, None)
+                        st.rerun()
 
     # ---------------- Aba 4: mapa mental ----------------
 
@@ -908,10 +987,103 @@ else:
         if ramos:
             corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
             pagina_mapa = mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
-            st.download_button(
-                "Baixar o mapa (abre no navegador e imprime)",
-                data=pagina_mapa,
-                file_name="mapa-mental.html",
-                mime="text/html",
-            )
             st.caption("Mapa feito por IA a partir dos tópicos do edital.")
+
+    # ---------------- Aba 5: desempenho ----------------
+
+    with aba_desempenho:
+        id_edital = st.session_state.get("edital_id")
+        try:
+            historico = listar_resultados(id_edital)
+        except Exception as erro_nuvem:
+            historico = []
+            st.warning(f"Não consegui carregar o histórico: {erro_nuvem}")
+
+        if not historico:
+            st.info("Ainda não há simulados corrigidos para este edital.")
+        else:
+            por_materia = {}
+            for r in historico:
+                m = r.get("materia") or "Sem matéria"
+                dados = por_materia.setdefault(m, {"total": 0, "acertos": 0, "simulados": 0})
+                dados["total"] += r.get("total") or 0
+                dados["acertos"] += r.get("acertos") or 0
+                dados["simulados"] += 1
+
+            total_geral = sum(d["total"] for d in por_materia.values())
+            acertos_geral = sum(d["acertos"] for d in por_materia.values())
+            g1, g2, g3 = st.columns(3)
+            g1.metric("Simulados feitos", len(historico))
+            g2.metric("Questões respondidas", total_geral)
+            g3.metric(
+                "Aproveitamento geral",
+                f"{round(100 * acertos_geral / total_geral)}%" if total_geral else "-",
+            )
+
+            st.markdown("### Por matéria, da mais fraca para a mais forte")
+            ranking = sorted(
+                por_materia.items(),
+                key=lambda par: (par[1]["acertos"] / par[1]["total"]) if par[1]["total"] else 1,
+            )
+            for m, d in ranking:
+                pct = round(100 * d["acertos"] / d["total"]) if d["total"] else 0
+                st.markdown(
+                    f"**{m}** · {d['acertos']} de {d['total']} · {pct}% "
+                    f"· {d['simulados']} simulado(s)"
+                )
+                st.progress(pct / 100)
+
+            st.markdown("### Histórico")
+            for r in historico[:15]:
+                data = str(r.get("criado_em", ""))[:16].replace("T", " ")
+                st.write(
+                    f"{data} · {r.get('materia')} · "
+                    f"{r.get('acertos')} de {r.get('total')}"
+                )
+
+            erradas_salvas = [
+                e for r in historico for e in (r.get("erradas") or [])
+            ]
+            if erradas_salvas:
+                if st.button(f"🔁 Refazer as {min(len(erradas_salvas), 10)} erradas mais recentes"):
+                    refazer = []
+                    for e in erradas_salvas[:10]:
+                        refazer.append(
+                            {
+                                "enunciado": e["enunciado"],
+                                "alternativas": e["alternativas"],
+                                "correta": e["correta"],
+                                "origem": e.get("origem") or "Refazer",
+                                "explicacao": e.get("explicacao", ""),
+                            }
+                        )
+                    st.session_state["simulado"] = refazer
+                    st.session_state["corrigido"] = False
+                    for k in list(st.session_state.keys()):
+                        if k.startswith("questao_"):
+                            st.session_state.pop(k, None)
+                    st.success("Pronto. Vá na aba Simulado para refazer.")
+
+            st.markdown("### Apagar dados")
+            materia_apagar = st.selectbox(
+                "Matéria", ["Todas as matérias"] + list(por_materia.keys()),
+                key="materia_apagar_hist",
+            )
+            if st.button("🗑️ Apagar histórico", key="pedir_apagar_hist"):
+                st.session_state["confirmar_hist"] = True
+            if st.session_state.get("confirmar_hist"):
+                st.warning("Apagar o histórico escolhido? Não dá para desfazer.")
+                h1, h2 = st.columns(2)
+                if h1.button("Sim, apagar", key="sim_hist", type="primary"):
+                    try:
+                        apagar_resultados(
+                            id_edital,
+                            None if materia_apagar == "Todas as matérias" else materia_apagar,
+                        )
+                    except Exception as erro_nuvem:
+                        st.warning(f"Não consegui apagar: {erro_nuvem}")
+                    st.session_state.pop("confirmar_hist", None)
+                    st.rerun()
+                if h2.button("Cancelar", key="nao_hist"):
+                    st.session_state.pop("confirmar_hist", None)
+                    st.rerun()
