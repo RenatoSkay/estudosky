@@ -268,6 +268,15 @@ def carregar_banco(edital_id=None):
     return resposta.data
 
 
+def apagar_edital(edital_id):
+    cliente_supabase().table("questoes").delete().eq(
+        "edital_id", edital_id
+    ).execute()
+    cliente_supabase().table("editais").delete().eq(
+        "id", edital_id
+    ).execute()
+
+
 def limpar_banco_nuvem(edital_id=None):
     if edital_id is not None:
         cliente_supabase().table("questoes").delete().eq(
@@ -349,9 +358,26 @@ with aba_edital:
     except Exception:
         salvos = []
     if salvos:
+        if st.session_state.get("resultado"):
+            if st.button("⬅️ Escolher outro edital"):
+                for chave in ("resultado", "edital_id", "simulado"):
+                    st.session_state.pop(chave, None)
+                st.session_state["banco"] = []
+                st.rerun()
         st.markdown("### Seus editais salvos")
         for e in salvos:
-            if st.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
+            col_a, col_b = st.columns([5, 1])
+            if col_b.button("🗑️", key=f"apagar_{e['id']}", help="Apagar este edital"):
+                try:
+                    apagar_edital(e["id"])
+                except Exception as erro_nuvem:
+                    st.warning(f"Não consegui apagar: {erro_nuvem}")
+                if st.session_state.get("edital_id") == e["id"]:
+                    for chave in ("resultado", "edital_id", "simulado"):
+                        st.session_state.pop(chave, None)
+                    st.session_state["banco"] = []
+                st.rerun()
+            if col_a.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
                 st.session_state["resultado"] = e["resultado"]
                 st.session_state["edital_id"] = e["id"]
                 st.session_state["banco"] = carregar_banco(e["id"])
