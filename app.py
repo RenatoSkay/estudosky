@@ -558,49 +558,29 @@ aba_edital, aba_provas, aba_simulado, aba_mapa = st.tabs(
 # ---------------- Aba 1: edital ----------------
 
 with aba_edital:
-    tela = st.session_state.get("tela", "inicio")
-    aberto = st.session_state.get("resultado") is not None
+    arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
+    if arquivo is not None:
+        if st.button("Ler edital", type="primary"):
+            with st.spinner("Lendo o edital, pode levar um minuto..."):
+                texto = extrair_texto(arquivo)
+                try:
+                    resultado_novo = analisar_edital(texto)
+                    limpar_estado_edital()
+                    st.session_state["resultado"] = resultado_novo
+                    st.session_state["edital_id"] = salvar_edital(resultado_novo)
+                except Exception as erro:
+                    st.error("Erro completo: " + str(erro))
 
-    if aberto or tela != "inicio":
-        if st.button("⬅️ Voltar ao início"):
-            limpar_estado_edital()
-            st.session_state["tela"] = "inicio"
-            st.rerun()
-    else:
-        st.markdown("### O que você quer fazer?")
-        col_n, col_s = st.columns(2)
-        if col_n.button("📤 Novo edital", type="primary", use_container_width=True):
-            st.session_state["tela"] = "novo"
-            st.rerun()
-        if col_s.button("📂 Editais salvos", use_container_width=True):
-            st.session_state["tela"] = "salvos"
-            st.rerun()
-
-    if not aberto and tela == "novo":
-        arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
-        if arquivo is not None:
-            if st.button("Ler edital", type="primary"):
-                with st.spinner("Lendo o edital, pode levar um minuto..."):
-                    texto = extrair_texto(arquivo)
-                    try:
-                        resultado_novo = analisar_edital(texto)
-                        limpar_estado_edital()
-                        st.session_state["resultado"] = resultado_novo
-                        st.session_state["edital_id"] = salvar_edital(resultado_novo)
-                        st.rerun()
-                    except Exception as erro:
-                        st.error("Erro completo: " + str(erro))
-
-    salvos = []
-    if not aberto and tela == "salvos":
-        try:
-            salvos = listar_editais()
-        except Exception:
-            salvos = []
-        if not salvos:
-            st.info("Você ainda não tem editais salvos.")
+    try:
+        salvos = listar_editais()
+    except Exception:
+        salvos = []
 
     if salvos:
+        if st.session_state.get("resultado"):
+            if st.button("⬅️ Escolher outro edital"):
+                limpar_estado_edital()
+                st.rerun()
         st.markdown("### Seus editais salvos")
         for e in salvos:
             col_a, col_b = st.columns([5, 1])
@@ -927,5 +907,11 @@ else:
         ramos = st.session_state.get(chave_mapa)
         if ramos:
             corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
-            mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
+            pagina_mapa = mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
+            st.download_button(
+                "Baixar o mapa (abre no navegador e imprime)",
+                data=pagina_mapa,
+                file_name="mapa-mental.html",
+                mime="text/html",
+            )
             st.caption("Mapa feito por IA a partir dos tópicos do edital.")
