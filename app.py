@@ -1,12 +1,13 @@
 import json
 import random
+import time
 
 import streamlit as st
 from pypdf import PdfReader
 from google import genai
 from google.genai import types
 
-MODELO = "gemini-3.5-flash-lite"
+MODELOS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 
 st.set_page_config(
     page_title="Estudo para Concursos",
@@ -95,14 +96,26 @@ def extrair_texto(arquivo):
 
 
 def pedir_json(instrucao):
-    resposta = cliente_gemini().models.generate_content(
-        model=MODELO,
-        contents=instrucao,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json"
-        ),
-    )
-    return json.loads(resposta.text)
+    ultimo_erro = None
+    for modelo in MODELOS:
+        for tentativa in range(3):
+            try:
+                resposta = cliente_gemini().models.generate_content(
+                    model=modelo,
+                    contents=instrucao,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json"
+                    ),
+                )
+                return json.loads(resposta.text)
+            except Exception as erro:
+                ultimo_erro = erro
+                texto_erro = str(erro)
+                if "503" in texto_erro or "429" in texto_erro or "UNAVAILABLE" in texto_erro:
+                    time.sleep(3 * (tentativa + 1))
+                    continue
+                raise
+    raise ultimo_erro
 
 
 def analisar_edital(texto):
