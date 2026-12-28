@@ -21,21 +21,21 @@ st.set_page_config(
 ESTILO = """
 <style>
 :root {
-    --verde: #3b82f6;
-    --verde-escuro: #93c5fd;
-    --verde-claro: #1e3a5f;
-    --fundo: #0f172a;
-    --texto: #e2e8f0;
-    --suave: #94a3b8;
-    --borda: #334155;
-    --cartao: #1e293b;
+    --verde: #3f6fb5;
+    --verde-escuro: #8aa9d6;
+    --verde-claro: #16233a;
+    --fundo: #0a0e17;
+    --texto: #b8c0cc;
+    --suave: #7d8795;
+    --borda: #1f2735;
+    --cartao: #121a27;
 }
 .stApp {background: var(--fundo);}
 .block-container {padding-top: 1.6rem; max-width: 820px;}
 html, body, p, li, label, .stMarkdown {color: var(--texto); line-height: 1.6;}
 h1, h2, h3, h4 {color: var(--verde-escuro) !important; letter-spacing: -0.01em;}
 .topo {
-    background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+    background: linear-gradient(135deg, #1e3a6e, #2f5597);
     padding: 1.5rem 1.8rem;
     border-radius: 18px;
     color: white;
@@ -280,8 +280,8 @@ def comentar_questao(q):
 # ---------------- Mapa mental ----------------
 
 CORES_RAMOS = [
-    "#3b82f6", "#f59e0b", "#10b981", "#ec4899",
-    "#8b5cf6", "#06b6d4", "#f97316", "#84cc16",
+    "#3f6fb5", "#b8862f", "#3a8a6e", "#a8486f",
+    "#6e5aa8", "#3a8a9b", "#b5652f", "#6e8a3a",
 ]
 
 
@@ -341,24 +341,24 @@ def mostrar_mapa(corpo, altura, titulo):
         + html_lib.escape(titulo)
         + "</title><style>@page{size:A4 landscape;margin:10mm}"
         "body{margin:0;padding:12px;font-family:Arial,Helvetica,sans-serif;"
-        "background:#0f172a;color:#e2e8f0}"
-        ".centro{background:#1d4ed8;color:white;font-size:22px;font-weight:700;"
+        "background:#0a0e17;color:#b8c0cc}"
+        ".centro{background:#1e3a6e;color:#e6eaf0;font-size:22px;font-weight:700;"
         "text-align:center;padding:18px;border-radius:18px;margin-bottom:16px}"
         ".grade{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}"
-        ".ramo{background:#1e293b;border:3px solid;border-radius:16px;"
+        ".ramo{background:#121a27;border:3px solid;border-radius:16px;"
         "overflow:hidden;break-inside:avoid}"
         ".cab{color:white;font-weight:700;font-size:17px;padding:10px 14px;"
         "display:flex;align-items:center;gap:10px}"
         ".re{font-size:30px}"
-        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#94a3b8}"
+        ".resumo{margin:10px 14px;font-size:14px;font-style:italic;color:#7d8795}"
         ".item{display:flex;gap:10px;align-items:flex-start;margin:8px 14px;"
-        "padding:8px;background:#0f172a;border-radius:10px}"
+        "padding:8px;background:#0a0e17;border-radius:10px}"
         ".ie{font-size:24px}"
         ".item b{display:block;font-size:14px}"
-        ".item small{display:block;font-size:12px;color:#94a3b8;margin-top:2px}"
+        ".item small{display:block;font-size:12px;color:#7d8795;margin-top:2px}"
         "@media(max-width:640px){.grade{grid-template-columns:1fr}}"
         ".barra{padding:4px 0 12px 0}"
-        "button{background:#3b82f6;color:white;border:0;border-radius:8px;"
+        "button{background:#3f6fb5;color:#e6eaf0;border:0;border-radius:8px;"
         "padding:8px 16px;font-weight:600;cursor:pointer}"
         "@media print{.barra{display:none}}</style></head><body>"
         "<div class='barra'><button onclick='window.print()'>"
