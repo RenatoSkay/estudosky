@@ -162,17 +162,26 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo):
         "texto do gabarito. Extraia as questões de múltipla escolha, copiando "
         "o enunciado e as alternativas fielmente, sem inventar nada. Ignore "
         "questões que dependam de texto, tabela ou imagem que não esteja "
-        "completo. Para cada questão informe a matéria provável e o número "
-        "da alternativa correta (de 0 para a primeira em diante) se o "
-        "gabarito permitir; se não permitir, use null. Responda somente com "
+        "completo. As provas podem ter de 4 a 6 alternativas (A a F). "
+        "Para cada questão informe a matéria provável e a letra da "
+        "alternativa correta (A, B, C, D, E ou F) conforme o gabarito; "
+        "se o gabarito não permitir saber, use null. Responda somente com "
         'JSON neste formato: {"questoes": [{"materia": "...", "enunciado": '
-        '"...", "alternativas": ["A) ...", "B) ..."], "correta": 0}]}'
+        '"...", "alternativas": ["A) ...", "B) ..."], "correta": "A"}]}'
         "\n\nPROVA:\n" + texto_prova
         + "\n\nGABARITO:\n" + (texto_gabarito or "não enviado")
     )
     questoes = pedir_json(instrucao)["questoes"]
+    letras = "ABCDEF"
     for q in questoes:
         q["origem"] = nome_arquivo
+        correta = q.get("correta")
+        if isinstance(correta, str) and correta.strip().upper()[:1] in letras:
+            q["correta"] = letras.index(correta.strip().upper()[:1])
+        elif isinstance(correta, int) and 0 <= correta < len(q["alternativas"]):
+            q["correta"] = correta
+        else:
+            q["correta"] = None
     return questoes
 
 
@@ -334,7 +343,23 @@ else:
                         st.error(f"{prova.name}: erro completo: {erro}")
 
         banco = st.session_state["banco"]
-        st.metric("Questões no banco desta sessão", len(banco))
+        com_gabarito = sum(1 for q in banco if q.get("correta") is not None)
+        m1, m2 = st.columns(2)
+        m1.metric("Questões no banco", len(banco))
+        m2.metric("Com gabarito", com_gabarito)
+
+        if banco:
+            with st.expander("Ver questões extraídas"):
+                for i, q in enumerate(banco):
+                    tem = "com gabarito" if q.get("correta") is not None else "sem gabarito"
+                    st.markdown(
+                        f"**{i + 1}.** <span class='selo'>{q.get('materia', '?')}</span>"
+                        f"<span class='selo'>{tem}</span><br>{q['enunciado']}",
+                        unsafe_allow_html=True,
+                    )
+            if st.button("Limpar banco"):
+                st.session_state["banco"] = []
+                st.rerun()
 
     # ---------------- Aba 3: simulado ----------------
 
@@ -348,21 +373,29 @@ else:
         usar_banco = st.checkbox(
             "Usar questões reais do banco quando houver", value=True
         )
+        materias_banco = sorted(
+            {q.get("materia", "?") for q in banco if q.get("correta") is not None}
+        )
+        filtro_materia = st.selectbox(
+            "Matéria das questões reais",
+            ["Qualquer matéria"] + materias_banco,
+            help="Só aparecem matérias de questões que têm gabarito.",
+        )
 
         if st.button("Gerar simulado", type="primary"):
             with st.spinner("Montando o simulado..."):
                 try:
                     simulado = []
                     if usar_banco:
-                        palavras = materia_escolhida.lower().split()
                         candidatas = [
                             q for q in banco
                             if q.get("correta") is not None
-                            and any(
-                                p in q["materia"].lower()
-                                for p in palavras if len(p) > 3
-                            )
                         ]
+                        if filtro_materia != "Qualquer matéria":
+                            candidatas = [
+                                q for q in candidatas
+                                if q.get("materia") == filtro_materia
+                            ]
                         random.shuffle(candidatas)
                         for q in candidatas[:quantidade]:
                             q = dict(q)
