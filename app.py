@@ -146,6 +146,7 @@ def analisar_edital(texto):
     )
     return pedir_json(instrucao)
 
+
 def gerar_simulado(banca, cargo, materia, topicos, quantidade):
     instrucao = (
         f"Crie {quantidade} questões de múltipla escolha de nível de concurso "
@@ -170,7 +171,8 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=
         "o enunciado e as alternativas fielmente, sem inventar nada. Ignore "
         "questões que dependam de texto, tabela ou imagem que não esteja "
         "completo. As provas podem ter de 4 a 6 alternativas (A a F). "
-        "Para cada questão informe a matéria, escolhendo exatamente um destes nomes: "
+        "Para cada questão informe a matéria, escolhendo exatamente um "
+        "destes nomes: "
         + "; ".join(materias_edital or ["qualquer"])
         + ". Informe também a letra da "
         "alternativa correta (A, B, C, D, E ou F) conforme o gabarito; "
@@ -331,12 +333,21 @@ def tabela_matriz(materias):
     return html
 
 
+def limpar_estado_edital():
+    for chave in ("resultado", "edital_id", "simulado", "corrigido"):
+        st.session_state.pop(chave, None)
+    st.session_state["banco"] = []
+
+
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
 
 aba_edital, aba_provas, aba_simulado = st.tabs(
     ["📄 Edital", "🗂️ Provas anteriores", "📝 Simulado"]
-)# ---------------- Aba 1: edital ----------------
+)
+
+# ---------------- Aba 1: edital ----------------
+
 with aba_edital:
     arquivo = st.file_uploader("Edital em PDF", type="pdf", key="edital")
     if arquivo is not None:
@@ -345,52 +356,63 @@ with aba_edital:
                 texto = extrair_texto(arquivo)
                 try:
                     resultado_novo = analisar_edital(texto)
+                    limpar_estado_edital()
                     st.session_state["resultado"] = resultado_novo
                     st.session_state["edital_id"] = salvar_edital(resultado_novo)
-                    st.session_state["banco"] = []
-                    st.session_state.pop("simulado", None)
                 except Exception as erro:
                     st.error("Erro completo: " + str(erro))
 
-with aba_edital:
     try:
         salvos = listar_editais()
     except Exception:
         salvos = []
+
     if salvos:
         if st.session_state.get("resultado"):
             if st.button("⬅️ Escolher outro edital"):
-                for chave in ("resultado", "edital_id", "simulado"):
-                    st.session_state.pop(chave, None)
-                st.session_state["banco"] = []
+                limpar_estado_edital()
                 st.rerun()
         st.markdown("### Seus editais salvos")
         for e in salvos:
             col_a, col_b = st.columns([5, 1])
-            if col_b.button("🗑️", key=f"apagar_{e['id']}", help="Apagar este edital"):
-                try:
-                    apagar_edital(e["id"])
-                except Exception as erro_nuvem:
-                    st.warning(f"Não consegui apagar: {erro_nuvem}")
-                if st.session_state.get("edital_id") == e["id"]:
-                    for chave in ("resultado", "edital_id", "simulado"):
-                        st.session_state.pop(chave, None)
-                    st.session_state["banco"] = []
-                st.rerun()
             if col_a.button(f"📂 {e['nome']}", key=f"edital_{e['id']}"):
+                limpar_estado_edital()
                 st.session_state["resultado"] = e["resultado"]
                 st.session_state["edital_id"] = e["id"]
-                st.session_state["banco"] = carregar_banco(e["id"])
-                st.session_state.pop("simulado", None)
+                try:
+                    st.session_state["banco"] = carregar_banco(e["id"])
+                except Exception as erro_nuvem:
+                    st.warning(f"Não consegui carregar as questões: {erro_nuvem}")
                 st.rerun()
+            if col_b.button("🗑️", key=f"apagar_{e['id']}", help="Apagar este edital"):
+                st.session_state["confirmar_apagar"] = e["id"]
+                st.rerun()
+            if st.session_state.get("confirmar_apagar") == e["id"]:
+                st.warning(
+                    "Apagar este edital e todas as questões dele? "
+                    "Não dá para desfazer."
+                )
+                c_sim, c_nao = st.columns(2)
+                if c_sim.button("Sim, apagar", key=f"sim_{e['id']}", type="primary"):
+                    try:
+                        apagar_edital(e["id"])
+                    except Exception as erro_nuvem:
+                        st.warning(f"Não consegui apagar: {erro_nuvem}")
+                    if st.session_state.get("edital_id") == e["id"]:
+                        limpar_estado_edital()
+                    st.session_state.pop("confirmar_apagar", None)
+                    st.rerun()
+                if c_nao.button("Cancelar", key=f"nao_{e['id']}"):
+                    st.session_state.pop("confirmar_apagar", None)
+                    st.rerun()
 
 resultado = st.session_state.get("resultado")
 
 if not resultado:
     with aba_provas:
-        st.info("Primeiro leia um edital na aba Edital.")
+        st.info("Primeiro leia ou abra um edital na aba Edital.")
     with aba_simulado:
-        st.info("Primeiro leia um edital na aba Edital.")
+        st.info("Primeiro leia ou abra um edital na aba Edital.")
 else:
     banca = resultado["banca"]
     nomes_cargos = [cargo["nome"] for cargo in resultado["cargos"]]
@@ -426,6 +448,7 @@ else:
                     st.write("- " + topico)
 
     # ---------------- Aba 2: provas ----------------
+
     with aba_provas:
         st.write(
             "Baixe provas de guarda municipal e envie os PDFs aqui. "
@@ -498,7 +521,10 @@ else:
                 except Exception as erro_nuvem:
                     st.warning(f"Não consegui limpar a nuvem: {erro_nuvem}")
                 st.session_state["banco"] = []
-                st.rerun()    # ---------------- Aba 3: simulado ----------------
+                st.rerun()
+
+    # ---------------- Aba 3: simulado ----------------
+
     with aba_simulado:
         banco = st.session_state["banco"]
         nomes_materias = [m["nome"] for m in materias]
@@ -509,36 +535,18 @@ else:
         usar_banco = st.checkbox(
             "Usar questões reais do banco quando houver", value=True
         )
-        
 
         if st.button("Gerar simulado", type="primary"):
             with st.spinner("Montando o simulado..."):
                 try:
                     simulado = []
                     if usar_banco:
+                        alvo = materia_escolhida.strip().lower()
                         candidatas = [
-                            q for q in banco if q.get("correta") is not None
+                            q for q in banco
+                            if q.get("correta") is not None
+                            and (q.get("materia") or "").strip().lower() == alvo
                         ]
-                        alvo = materia_escolhida.lower()
-                        candidatas = [
-                            q for q in candidatas
-                            if (q.get("materia") or "").strip()
-                            and (
-                                (q.get("materia") or "").lower() in alvo
-                                or alvo in (q.get("materia") or "").lower()
-                            )
-                        ]
-                        if any(p in alvo for p in ("region", "local", "locais", "município", "municipio")):
-                            candidatas = [
-                                q for q in candidatas
-                                if any(
-                                    c in (
-                                        str(q.get("enunciado")) + " "
-                                        + " ".join(map(str, q.get("alternativas") or []))
-                                    ).lower()
-                                    for c in ("parnaíba", "parnaiba")
-                                )
-                            ]
                         random.shuffle(candidatas)
                         for q in candidatas[:quantidade]:
                             q = dict(q)
