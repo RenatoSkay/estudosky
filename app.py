@@ -504,6 +504,9 @@ def carregar_banco(edital_id=None):
 
 
 def apagar_edital(edital_id):
+    cliente_supabase().table("resultados").delete().eq(
+        "edital_id", edital_id
+    ).execute()
     cliente_supabase().table("questoes").delete().eq(
         "edital_id", edital_id
     ).execute()
