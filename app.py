@@ -131,6 +131,20 @@ button[data-baseweb="tab"] {font-weight: 600;}
 """
 st.markdown(ESTILO, unsafe_allow_html=True)
 
+if not st.user.is_logged_in:
+    st.markdown(
+        "<p class='boas-vindas'>Entre com sua conta Google para continuar.</p>",
+        unsafe_allow_html=True,
+    )
+    if st.button("Entrar com Google", type="primary", use_container_width=True):
+        st.login()
+    st.stop()
+
+col_u, col_s = st.columns([4, 1])
+col_u.caption("Conectado como " + str(st.user.email))
+if col_s.button("Sair"):
+    st.logout()
+
 
 @st.cache_resource
 def cliente_gemini():
@@ -394,7 +408,10 @@ def salvar_edital(resultado):
         cargos = ", ".join(c["nome"] for c in resultado["cargos"][:2])
         nome = f"{resultado['banca']} - {cargos}"
         resposta = cliente_supabase().table("editais").insert(
-            {"nome": nome, "banca": resultado["banca"], "resultado": resultado}
+            {
+                "nome": nome, "banca": resultado["banca"],
+                "resultado": resultado, "dono": st.user.email,
+            }
         ).execute()
         return resposta.data[0]["id"]
     except Exception:
@@ -404,7 +421,8 @@ def salvar_edital(resultado):
 def listar_editais():
     resposta = (
         cliente_supabase().table("editais")
-        .select("*").order("id", desc=True).execute()
+        .select("*").eq("dono", st.user.email)
+        .order("id", desc=True).execute()
     )
     return resposta.data
 
