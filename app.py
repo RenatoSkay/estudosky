@@ -166,6 +166,7 @@ def extrair_texto(arquivo):
 
 
 LIMITE_DIARIO = 20
+SEM_LIMITE = ["renato.skay@gmail.com"]
 FUSO = timezone(timedelta(hours=-3))
 
 
@@ -183,7 +184,7 @@ def usos_hoje():
 
 def pedir_json(instrucao):
     # shortcut: conta o uso antes da chamada, mesmo se ela falhar; ajustar se incomodar
-    if usos_hoje() >= LIMITE_DIARIO:
+    if str(st.user.email).lower() not in SEM_LIMITE and usos_hoje() >= LIMITE_DIARIO:
         raise RuntimeError(
             f"Você chegou ao limite de {LIMITE_DIARIO} usos de IA por hoje. Volte amanhã."
         )
@@ -205,7 +206,10 @@ def pedir_json(instrucao):
                 texto_erro = str(erro)
                 if isinstance(erro, json.JSONDecodeError):
                     continue
-                if "503" in texto_erro or "429" in texto_erro or "UNAVAILABLE" in texto_erro:
+                if "429" in texto_erro:
+                    time.sleep(60)
+                    continue
+                if "503" in texto_erro or "UNAVAILABLE" in texto_erro:
                     time.sleep(3 * (tentativa + 1))
                     continue
                 raise
