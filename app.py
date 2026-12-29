@@ -250,13 +250,17 @@ def gerar_simulado(banca, cargo, materia, topicos, quantidade):
     return pedir_json(instrucao)["questoes"]
 
 
-def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=None, nome_gabarito=None):
+def extrair_questoes(pdf_prova, texto_gabarito, nome_arquivo, materias_edital=None, nome_gabarito=None):
     instrucao = (
-        "Abaixo está o texto de uma prova de concurso e, quando houver, o "
+        "Em anexo está o PDF de uma prova de concurso e, quando houver, o "
         "texto do gabarito. Extraia as questões de múltipla escolha, copiando "
         "o enunciado e as alternativas fielmente, sem inventar nada. Ignore "
         "questões que dependam de texto, tabela ou imagem que não esteja "
         "completo. As provas podem ter de 4 a 6 alternativas (A a F). "
+        "Preserve a formatação do enunciado e das alternativas como está na "
+        "prova: palavras em negrito vão entre ** e **, palavras sublinhadas "
+        "entre <u> e </u>, e trechos sombreados ou destacados entre <mark> "
+        "e </mark>. Não invente destaques que não existem na prova. "
         "Para cada questão informe a matéria, escolhendo exatamente um "
         "destes nomes: "
         + "; ".join(materias_edital or ["qualquer"])
@@ -272,10 +276,12 @@ def extrair_questoes(texto_prova, texto_gabarito, nome_arquivo, materias_edital=
         '"...", "questoes": [{"materia": '
         '"...", "enunciado": "...", "alternativas": ["A) ...", '
         '"B) ..."], "correta": "A"}]}'
-        "\n\nPROVA:\n" + texto_prova
-        + "\n\nGABARITO:\n" + (texto_gabarito or "não enviado")
+        "\n\nGABARITO:\n" + (texto_gabarito or "não enviado")
     )
-    resposta = pedir_json(instrucao)
+    # shortcut: PDF vai inteiro ao Gemini, limite de uns 20 MB; dividir se passar
+    resposta = pedir_json(
+        [types.Part.from_bytes(data=pdf_prova, mime_type="application/pdf"), instrucao]
+    )
     questoes = resposta["questoes"]
     banca_prova = resposta.get("banca") or "banca não identificada"
     nome_prova = resposta.get("nome_prova") or (banca_prova + ", " + nome_arquivo)
@@ -520,6 +526,13 @@ def limpar_banco_nuvem(edital_id=None):
 
 # ---------------- Funções da tela ----------------
 
+def so_markdown(texto):
+    # shortcut: o seletor de alternativas não aceita HTML, sublinhado e sombreado viram negrito
+    for tag in ("<u>", "</u>", "<mark>", "</mark>"):
+        texto = texto.replace(tag, "**")
+    return texto.replace("****", "**")
+
+
 def numero(valor):
     if valor is None:
         return "-"
@@ -753,9 +766,8 @@ else:
             for prova in provas:
                 with st.spinner(f"Lendo {prova.name}..."):
                     try:
-                        texto_prova = extrair_texto(prova)
                         novas = extrair_questoes(
-                            texto_prova[:60000], texto_gabaritos[:20000], prova.name,
+                            prova.getvalue(), texto_gabaritos[:20000], prova.name,
                             [m["nome"] for m in materias], nome_gab,
                         )
                         st.session_state["banco"].extend(novas)
@@ -905,7 +917,7 @@ else:
                     escolha = st.radio(
                         "Alternativas",
                         range(len(q["alternativas"])),
-                        format_func=lambda n, q=q: q["alternativas"][n],
+                        format_func=lambda n, q=q: so_markdown(q["alternativas"][n]),
                         index=None,
                         key=f"questao_{i}",
                         label_visibility="collapsed",
@@ -954,7 +966,7 @@ else:
                         st.success(f"Questão {i + 1}: acertou.")
                     else:
                         st.error(
-                            f"Questão {i + 1}: a certa era " + q["alternativas"][certa]
+                            f"Questão {i + 1}: a certa era " + so_markdown(q["alternativas"][certa])
                         )
                     st.caption(q.get("explicacao", ""))
                     if q.get("comentarios"):
@@ -964,7 +976,7 @@ else:
                                 if n < len(q["comentarios"]) else ""
                             )
                             marca = "✅" if n == certa else "❌"
-                            st.markdown(f"{marca} {texto_alt}  \n*{comentario}*")
+                            st.markdown(f"{marca} {so_markdown(texto_alt)}  \n*{comentario}*")
                         st.caption("Comentários feitos por IA, confira com atenção.")
                 st.metric("Resultado", f"{acertos} de {len(simulado)}")
                 if st.button("💬 Comentar todas as alternativas", key="comentar_todas"):
