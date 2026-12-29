@@ -216,6 +216,36 @@ def pedir_json(instrucao):
     raise ultimo_erro
 
 
+def paginas_do_pdf(arquivo):
+    leitor = PdfReader(arquivo)
+    return [pagina.extract_text() or "" for pagina in leitor.pages]
+
+
+def filtrar_paginas(paginas):
+    todo = "\n".join(paginas)
+    if len(paginas) <= 20:
+        return todo
+    resumo = "\n".join(f"[Página {i + 1}] {p[:300]}" for i, p in enumerate(paginas))
+    resposta = pedir_json(
+        "Abaixo está o começo de cada página de um edital de concurso. "
+        "Diga quais intervalos de páginas contêm a lista de cargos e vagas, "
+        "a quantidade de questões, a pontuação e a nota mínima das provas, e "
+        "o conteúdo programático de cada cargo. Seja generoso e inclua as "
+        "páginas de continuação. Responda somente com JSON neste formato: "
+        '{"intervalos": [[1, 5], [40, 62]]}'
+        "\n\n" + resumo
+    )
+    escolhidas = set()
+    try:
+        for ini, fim in resposta.get("intervalos", []):
+            escolhidas.update(range(int(ini), int(fim) + 1))
+    except (TypeError, ValueError):
+        return todo
+    texto = "\n".join(p for i, p in enumerate(paginas, start=1) if i in escolhidas)
+    # shortcut: se o filtro achar pouco texto, usa o edital inteiro
+    return texto if len(texto) > 3000 else todo
+
+
 def detalhar_cargos(texto, nomes):
     instrucao = (
         "Você receberá o texto de um edital de concurso público. "
@@ -674,8 +704,8 @@ with aba_edital:
     if arquivo is not None:
         if st.button("Ler edital", type="primary"):
             with st.spinner("Lendo o edital, pode levar um minuto..."):
-                texto = extrair_texto(arquivo)
                 try:
+                    texto = filtrar_paginas(paginas_do_pdf(arquivo))
                     resultado_novo = analisar_edital(texto)
                     limpar_estado_edital()
                     st.session_state["resultado"] = resultado_novo
