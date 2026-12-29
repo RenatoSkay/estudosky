@@ -212,10 +212,11 @@ def pedir_json(instrucao):
     raise ultimo_erro
 
 
-def analisar_edital(texto):
+def detalhar_cargos(texto, nomes):
     instrucao = (
         "Você receberá o texto de um edital de concurso público. "
-        "Identifique a banca organizadora e todos os cargos. "
+        "Considere somente estes cargos, copiando os nomes exatamente: "
+        + "; ".join(nomes) + ". "
         "Para cada cargo, liste as matérias cobradas da prova objetiva e, "
         "dentro de cada matéria, os tópicos do conteúdo programático. "
         "Para cada matéria informe também o grupo (por exemplo, "
@@ -231,6 +232,32 @@ def analisar_edital(texto):
         "\n\n" + texto
     )
     return pedir_json(instrucao)
+
+
+def analisar_edital(texto):
+    lista = pedir_json(
+        "Você receberá o texto de um edital de concurso público. "
+        "Identifique a banca organizadora e liste TODOS os cargos, sem "
+        "esquecer nenhum, com o órgão ou entidade de cada um (por exemplo, "
+        "uma prefeitura ou um instituto). Responda somente com JSON neste "
+        'formato: {"banca": "...", "cargos": [{"nome": "...", "orgao": "..."}]}'
+        "\n\n" + texto
+    )
+    por_orgao = {}
+    for c in lista.get("cargos", []):
+        por_orgao.setdefault(c.get("orgao") or "Geral", []).append(c["nome"])
+    cargos = []
+    for orgao, nomes in por_orgao.items():
+        # shortcut: lotes de 6 cargos por chamada, baixar se a IA voltar a esquecer cargos
+        for i in range(0, len(nomes), 6):
+            detalhe = detalhar_cargos(texto, nomes[i:i + 6])
+            for c in detalhe.get("cargos", []):
+                if len(por_orgao) > 1:
+                    c["nome"] = f"{c['nome']} ({orgao})"
+                cargos.append(c)
+    if not cargos:
+        raise RuntimeError("Não encontrei cargos nesse edital.")
+    return {"banca": lista.get("banca") or "banca não identificada", "cargos": cargos}
 
 
 def gerar_simulado(banca, cargo, materia, topicos, quantidade):
