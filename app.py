@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import html as html_lib
 import json
 import random
@@ -164,7 +165,29 @@ def extrair_texto(arquivo):
     return "\n".join(paginas)
 
 
+LIMITE_DIARIO = 20
+FUSO = timezone(timedelta(hours=-3))
+
+
+def usos_hoje():
+    inicio = datetime.now(FUSO).replace(hour=0, minute=0, second=0, microsecond=0)
+    resposta = (
+        cliente_supabase().table("usos")
+        .select("id", count="exact")
+        .eq("email", st.user.email)
+        .gte("criado_em", inicio.isoformat())
+        .execute()
+    )
+    return resposta.count or 0
+
+
 def pedir_json(instrucao):
+    # shortcut: conta o uso antes da chamada, mesmo se ela falhar; ajustar se incomodar
+    if usos_hoje() >= LIMITE_DIARIO:
+        raise RuntimeError(
+            f"Você chegou ao limite de {LIMITE_DIARIO} usos de IA por hoje. Volte amanhã."
+        )
+    cliente_supabase().table("usos").insert({"email": st.user.email}).execute()
     ultimo_erro = None
     for modelo in MODELOS:
         for tentativa in range(3):
@@ -952,12 +975,13 @@ else:
                                 continue
                             try:
                                 q["comentarios"] = comentar_questao(q)
-                            except Exception:
+                            except Exception as erro_com:
                                 falhas += 1
+                                ultimo_erro_com = erro_com
                         if falhas:
                             st.warning(
-                                f"Não consegui comentar {falhas} questão(ões). "
-                                "Clique de novo para tentar outra vez."
+                                f"Não consegui comentar {falhas} questão(ões): "
+                                f"{ultimo_erro_com}"
                             )
                     st.rerun()
 
