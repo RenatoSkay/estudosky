@@ -366,20 +366,6 @@ def analisar_edital(texto):
     }
 
 
-def baixar_pagina(link):
-    # shortcut: lê só HTML simples; páginas montadas por JavaScript não funcionam
-    import re
-    import requests
-
-    if not str(link).startswith(("http://", "https://")):
-        raise RuntimeError("link inválido")
-    resposta = requests.get(link, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
-    resposta.raise_for_status()
-    texto = re.sub(r"(?is)<(script|style).*?</\1>", " ", resposta.text)
-    texto = re.sub(r"<[^>]+>", " ", texto)
-    return re.sub(r"\s+", " ", html_lib.unescape(texto))[:60000]
-
-
 def trecho_atual(atual):
     if not atual:
         return ""
@@ -740,7 +726,6 @@ def limpar_banco_nuvem(edital_id=None):
 # ---------------- Funções da tela ----------------
 
 def so_markdown(texto):
-    # shortcut: o seletor de alternativas não aceita HTML, sublinhado e sombreado viram negrito
     for tag in ("<u>", "</u>", "<mark>", "</mark>"):
         texto = texto.replace(tag, "**")
     return texto.replace("****", "**")
@@ -822,6 +807,26 @@ def limpar_estado_edital():
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
 
+def limite_atual():
+    try:
+        r = cliente_supabase().table("config").select("valor").eq("chave", "limite").execute()
+        return int(r.data[0]["valor"]) if r.data else LIMITE_DIARIO
+    except Exception:
+        return LIMITE_DIARIO
+
+
+LIMITE_DIARIO = limite_atual()
+try:
+    bloqueado = bool(
+        cliente_supabase().table("bloqueados").select("email")
+        .eq("email", str(st.user.email).lower()).execute().data
+    )
+except Exception:
+    bloqueado = False
+if bloqueado and str(st.user.email).lower() not in SEM_LIMITE:
+    st.error("Seu acesso está bloqueado. Fale com o administrador.")
+    st.stop()
+
 with st.expander("🔑 Minha chave do Gemini"):
     if chave_do_usuario():
         st.success("Você está usando a sua própria chave, sem limite diário.")
@@ -889,6 +894,25 @@ if aba_extra:
             if st.button('Zerar usos de hoje', key='admin_zerar_btn'):
                 banco_db.table('usos').delete().eq('email', alvo).gte('criado_em', inicio.isoformat()).execute()
                 st.rerun()
+
+        st.markdown('#### Limite diário')
+        st.caption('Usos hoje, de todos: {}. Limite atual: {} por pessoa.'.format(sum(r['Usos hoje'] for r in resumo.values()), LIMITE_DIARIO))
+        novo_limite = st.number_input('Novo limite por pessoa', 1, 500, LIMITE_DIARIO, key='admin_limite')
+        if st.button('Salvar limite', key='admin_limite_btn'):
+            banco_db.table('config').upsert({'chave': 'limite', 'valor': str(int(novo_limite))}).execute()
+            st.rerun()
+
+        st.markdown('#### Bloquear usuário')
+        lista_bloq = [b['email'] for b in banco_db.table('bloqueados').select('email').execute().data]
+        st.write('Bloqueados: ' + (', '.join(lista_bloq) or 'ninguém'))
+        b_email = st.text_input('E-mail', key='admin_bloq_email').strip().lower()
+        b1, b2 = st.columns(2)
+        if b1.button('Bloquear', key='admin_bloq') and b_email:
+            banco_db.table('bloqueados').upsert({'email': b_email}).execute()
+            st.rerun()
+        if b2.button('Desbloquear', key='admin_desbloq') and b_email:
+            banco_db.table('bloqueados').delete().eq('email', b_email).execute()
+            st.rerun()
 
         st.markdown('#### Apagar editais e questões')
         if todos_editais:
@@ -1048,10 +1072,7 @@ else:
             if st.button("🔄 Atualizar cronograma pela página do concurso", key="atualizar_cron"):
                 with st.spinner("Lendo a página do concurso..."):
                     try:
-                        try:
-                            novo = ler_cronograma_pelo_gemini(link_site, resultado.get("cronograma"))
-                        except Exception:
-                            novo = ler_cronograma(baixar_pagina(link_site), resultado.get("cronograma"))
+                        novo = ler_cronograma_pelo_gemini(link_site, resultado.get("cronograma"))
                         if novo:
                             resultado["cronograma"] = novo
                             st.session_state["resultado"] = resultado
