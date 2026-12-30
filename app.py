@@ -261,7 +261,8 @@ def filtrar_paginas(paginas):
     resposta = pedir_json(
         "Abaixo está o começo de cada página de um edital de concurso. "
         "Diga quais intervalos de páginas contêm a lista de cargos e vagas, "
-        "a quantidade de questões, a pontuação e a nota mínima das provas, e "
+        "o quadro de disciplinas com a quantidade de questões e o peso de cada "
+        "uma, a pontuação e a nota mínima das provas, e "
         "o conteúdo programático de cada cargo, e o cronograma com as datas. Seja generoso e inclua as "
         "páginas de continuação. Responda somente com JSON neste formato: "
         '{"intervalos": [[1, 5], [40, 62]]}'
@@ -294,7 +295,11 @@ def detalhar_cargos(texto, nomes):
         "do cargo, mesmo que estejam numa tabela geral ou em outra parte do "
         "edital. A quantidade de questões e os pontos podem mudar de um cargo "
         "para outro, então use os números do próprio cargo. "
-        "Se o edital não informar um número, use null. "
+        "Procure o quadro ou tabela de disciplinas da prova (colunas como "
+        "disciplina, número de questões, peso ou pontos) e copie os números "
+        "dele para todas as matérias, inclusive Língua Portuguesa. Se o edital "
+        "der só o peso de cada questão, pontos é questões vezes o peso. "
+        "Use null somente se o número não aparecer em nenhuma parte do texto. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
         '{"banca": "...", "cargos": [{"nome": "...", '
