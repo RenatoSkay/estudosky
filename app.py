@@ -276,7 +276,7 @@ def filtrar_paginas(paginas):
         return todo
     for i, p in enumerate(paginas, start=1):
         baixo = p.lower()
-        if "nota máxima" in baixo or "pontuação unitária" in baixo:
+        if any(k in baixo for k in ("nota máxima", "pontuação", "pontos", "peso", "valor de cada")):
             escolhidas.add(i)
     texto = "\n".join(p for i, p in enumerate(paginas, start=1) if i in escolhidas)
     # shortcut: se o filtro achar pouco texto, usa o edital inteiro
