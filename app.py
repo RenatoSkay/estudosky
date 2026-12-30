@@ -255,7 +255,6 @@ def paginas_do_pdf(arquivo):
 
 def filtrar_paginas(paginas):
     todo = "\n".join(paginas)
-    st.session_state["paginas_escolhidas"] = list(range(1, len(paginas) + 1))
     if len(paginas) <= 60:
         return todo
     resumo = "\n".join(f"[Página {i + 1}] {p[:300]}" for i, p in enumerate(paginas))
@@ -281,13 +280,10 @@ def filtrar_paginas(paginas):
             escolhidas.add(i)
     texto = "\n".join(p for i, p in enumerate(paginas, start=1) if i in escolhidas)
     # shortcut: se o filtro achar pouco texto, usa o edital inteiro
-    usar = len(texto) > 3000
-    if usar:
-        st.session_state["paginas_escolhidas"] = sorted(escolhidas)
-    return texto if usar else todo
+    return texto if len(texto) > 3000 else todo
 
 
-def detalhar_cargos(texto, nomes, pdf=None):
+def detalhar_cargos(texto, nomes):
     instrucao = (
         "Você receberá o texto de um edital de concurso público. "
         "Considere somente estes cargos, copiando os nomes exatamente: "
@@ -318,20 +314,12 @@ def detalhar_cargos(texto, nomes, pdf=None):
         '"nota_minima": null, "materias": [{"nome": "...", '
         '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, '
         '"topicos": ["..."]}]}]}'
-        "\n\n"
+        "\n\n" + texto
     )
-    if pdf:
-        instrucao += (
-            "O edital está no PDF anexo. Leia as tabelas com atenção, coluna "
-            "por coluna, principalmente o quadro de disciplinas."
-        )
-        return pedir_json(
-            [types.Part.from_bytes(data=pdf, mime_type="application/pdf"), instrucao]
-        )
-    return pedir_json(instrucao + texto)
+    return pedir_json(instrucao)
 
 
-def analisar_edital(texto, pdf=None):
+def analisar_edital(texto):
     lista = pedir_json(
         "Você receberá o texto de um edital de concurso público. "
         "Identifique a banca organizadora e liste TODOS os cargos, sem "
@@ -347,7 +335,7 @@ def analisar_edital(texto, pdf=None):
     for orgao, nomes in por_orgao.items():
         # shortcut: lotes de 6 cargos por chamada, baixar se a IA voltar a esquecer cargos
         for i in range(0, len(nomes), 6):
-            detalhe = detalhar_cargos(texto, nomes[i:i + 6], pdf)
+            detalhe = detalhar_cargos(texto, nomes[i:i + 6])
             for c in detalhe.get("cargos", []):
                 if len(por_orgao) > 1:
                     c["nome"] = f"{c['nome']} ({orgao})"
@@ -963,9 +951,6 @@ with aba_edital:
             with st.spinner("Lendo o edital, pode levar um minuto..."):
                 try:
                     texto = filtrar_paginas(paginas_do_pdf(arquivo))
-                    pdf_util = None and pdf_das_paginas(
-                        arquivo, st.session_state.get("paginas_escolhidas")
-                    )
                     resultado_novo = analisar_edital(texto)
                     limpar_estado_edital()
                     st.session_state["resultado"] = resultado_novo
