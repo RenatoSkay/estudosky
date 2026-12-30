@@ -889,10 +889,10 @@ with aba_edital:
             with st.spinner("Lendo o edital, pode levar um minuto..."):
                 try:
                     texto = filtrar_paginas(paginas_do_pdf(arquivo))
-                    pdf_util = pdf_das_paginas(
+                    pdf_util = None and pdf_das_paginas(
                         arquivo, st.session_state.get("paginas_escolhidas")
                     )
-                    resultado_novo = analisar_edital(texto, pdf_util)
+                    resultado_novo = analisar_edital(texto)
                     limpar_estado_edital()
                     st.session_state["resultado"] = resultado_novo
                     st.session_state["edital_id"] = salvar_edital(resultado_novo)
