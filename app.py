@@ -367,19 +367,29 @@ def baixar_pagina(link):
     return re.sub(r"\s+", " ", html_lib.unescape(texto))[:60000]
 
 
-def ler_cronograma(texto):
+def trecho_atual(atual):
+    if not atual:
+        return ""
+    return (
+        "Cronograma atual, vindo do edital: " + json.dumps(atual, ensure_ascii=False)
+        + ". Devolva a lista completa: troque a data dos eventos que a página "
+        "traz, e mantenha como estão os eventos que a página não traz.\n\n"
+    )
+
+
+def ler_cronograma(texto, atual=None):
     dados = pedir_json(
         "Do texto da página abaixo, extraia o cronograma do concurso com as "
         "datas importantes (inscrições, pagamento da taxa, prova objetiva, "
         "gabarito, resultado). Inclua só eventos com data completa, no formato "
         "AAAA-MM-DD. Responda somente com JSON neste formato: "
         '{"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
-        "\n\n" + texto
+        "\n\n" + trecho_atual(atual) + texto
     )
     return dados.get("cronograma", [])
 
 
-def ler_cronograma_pelo_gemini(link):
+def ler_cronograma_pelo_gemini(link, atual=None):
     # shortcut: o Gemini abre a página pelos servidores do Google, que muitos sites deixam passar
     chave = chave_do_usuario()
     if chave:
@@ -395,6 +405,7 @@ def ler_cronograma_pelo_gemini(link):
         "da taxa, prova objetiva, gabarito, resultado). Inclua só eventos com "
         "data completa, no formato AAAA-MM-DD. Responda somente com JSON neste "
         'formato: {"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
+        "\n\n" + trecho_atual(atual)
     )
     ultimo_erro = None
     for modelo in MODELOS:
@@ -940,9 +951,9 @@ else:
                 with st.spinner("Lendo a página do concurso..."):
                     try:
                         try:
-                            novo = ler_cronograma_pelo_gemini(link_site)
+                            novo = ler_cronograma_pelo_gemini(link_site, resultado.get("cronograma"))
                         except Exception:
-                            novo = ler_cronograma(baixar_pagina(link_site))
+                            novo = ler_cronograma(baixar_pagina(link_site), resultado.get("cronograma"))
                         if novo:
                             resultado["cronograma"] = novo
                             st.session_state["resultado"] = resultado
@@ -964,7 +975,7 @@ else:
             if st.button("Ler cronograma do texto", key="ler_texto_cron") and texto_colado.strip():
                 with st.spinner("Lendo o texto..."):
                     try:
-                        novo = ler_cronograma(texto_colado[:60000])
+                        novo = ler_cronograma(texto_colado[:60000], resultado.get("cronograma"))
                         if novo:
                             resultado["cronograma"] = novo
                             st.session_state["resultado"] = resultado
