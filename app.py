@@ -273,7 +273,7 @@ def pdf_das_paginas(arquivo, numeros):
 def filtrar_paginas(paginas):
     todo = "\n".join(paginas)
     st.session_state["paginas_escolhidas"] = list(range(1, len(paginas) + 1))
-    if len(paginas) <= 20:
+    if len(paginas) <= 60:
         return todo
     resumo = "\n".join(f"[Página {i + 1}] {p[:300]}" for i, p in enumerate(paginas))
     resposta = pedir_json(
@@ -292,6 +292,10 @@ def filtrar_paginas(paginas):
             escolhidas.update(range(int(ini), int(fim) + 1))
     except (TypeError, ValueError):
         return todo
+    for i, p in enumerate(paginas, start=1):
+        baixo = p.lower()
+        if "nota máxima" in baixo or "pontuação unitária" in baixo:
+            escolhidas.add(i)
     texto = "\n".join(p for i, p in enumerate(paginas, start=1) if i in escolhidas)
     # shortcut: se o filtro achar pouco texto, usa o edital inteiro
     usar = len(texto) > 3000
