@@ -214,7 +214,6 @@ def pedir_json(instrucao):
         cliente = cliente_gemini(chave)
     else:
         cliente = cliente_gemini(st.secrets["GEMINI_API_KEY"])
-        # shortcut: conta o uso antes da chamada, mesmo se ela falhar; ajustar se incomodar
         if str(st.user.email).lower() not in SEM_LIMITE and usos_hoje() >= LIMITE_DIARIO:
             raise RuntimeError(
                 f"Você chegou ao limite de {LIMITE_DIARIO} usos de IA por hoje. "
@@ -333,7 +332,6 @@ def analisar_edital(texto):
         por_orgao.setdefault(c.get("orgao") or "Geral", []).append(c["nome"])
     cargos = []
     for orgao, nomes in por_orgao.items():
-        # shortcut: lotes de 6 cargos por chamada, baixar se a IA voltar a esquecer cargos
         for i in range(0, len(nomes), 6):
             detalhe = detalhar_cargos(texto, nomes[i:i + 6])
             for c in detalhe.get("cargos", []):
@@ -358,11 +356,22 @@ def analisar_edital(texto):
         link = dados.get("link")
     except Exception:
         pass  # shortcut: o cronograma é opcional, se falhar o edital segue sem ele
+    etapas = []
+    try:
+        etapas = pedir_json(
+            "Liste as etapas do concurso além da prova objetiva (discursiva, "
+            "didática, títulos, prática...) com a pontuação de cada uma. "
+            'Responda somente com JSON: {"etapas": [{"nome": "...", "pontos": 0}]}'
+            "\n\n" + texto
+        ).get("etapas", [])
+    except Exception:
+        pass
     return {
         "banca": lista.get("banca") or "banca não identificada",
         "cargos": cargos,
         "cronograma": cronograma,
         "link": link,
+        "etapas": etapas,
     }
 
 
@@ -389,7 +398,6 @@ def ler_cronograma(texto, atual=None):
 
 
 def ler_cronograma_pelo_gemini(link, atual=None):
-    # shortcut: o Gemini abre a página pelos servidores do Google, que muitos sites deixam passar
     chave = chave_do_usuario()
     if chave:
         cliente = cliente_gemini(chave)
@@ -474,7 +482,6 @@ def extrair_questoes(pdf_prova, texto_gabarito, nome_arquivo, materias_edital=No
         '"B) ..."], "correta": "A"}]}'
         "\n\nGABARITO:\n" + (texto_gabarito or "não enviado")
     )
-    # shortcut: PDF vai inteiro ao Gemini, limite de uns 20 MB; dividir se passar
     resposta = pedir_json(
         [types.Part.from_bytes(data=pdf_prova, mime_type="application/pdf"), instrucao]
     )
@@ -781,7 +788,6 @@ def fmt_horas(horas):
 
 
 def data_prova_edital(resultado, hoje):
-    # shortcut: primeira data futura de evento com "prova" no nome, sem gabarito, resultado ou recurso
     achadas = []
     for ev in resultado.get("cronograma") or []:
         nome = str(ev.get("evento", "")).lower()
@@ -1047,7 +1053,7 @@ else:
         c2.metric("Questões", numero(soma(materias, "questoes")))
         c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
 
-        aba_cronograma.__enter__()  # shortcut: joga o bloco abaixo para a aba Cronograma sem reindentar
+        aba_cronograma.__enter__()
         futuros = []
         for ev in resultado.get("cronograma") or []:
             try:
@@ -1107,6 +1113,10 @@ else:
 
         st.markdown("### Quantas questões cai de cada disciplina")
         st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
+        if resultado.get("etapas"):
+            st.markdown("### Outras etapas")
+            for et in resultado["etapas"]:
+                st.markdown(f"**{et.get('nome')}**: {numero(et.get('pontos'))} pontos")
 
         st.markdown("### Conteúdo de cada disciplina")
         for materia in materias:
