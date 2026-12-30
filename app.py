@@ -379,6 +379,40 @@ def ler_cronograma(texto):
     return dados.get("cronograma", [])
 
 
+def ler_cronograma_pelo_gemini(link):
+    # shortcut: o Gemini abre a página pelos servidores do Google, que muitos sites deixam passar
+    chave = chave_do_usuario()
+    if chave:
+        cliente = cliente_gemini(chave)
+    else:
+        cliente = cliente_gemini(st.secrets["GEMINI_API_KEY"])
+        if str(st.user.email).lower() not in SEM_LIMITE and usos_hoje() >= LIMITE_DIARIO:
+            raise RuntimeError(f"Você chegou ao limite de {LIMITE_DIARIO} usos de IA por hoje.")
+    cliente_supabase().table("usos").insert({"email": st.user.email}).execute()
+    instrucao = (
+        "Abra esta página de um concurso público: " + link + " "
+        "Extraia o cronograma com as datas importantes (inscrições, pagamento "
+        "da taxa, prova objetiva, gabarito, resultado). Inclua só eventos com "
+        "data completa, no formato AAAA-MM-DD. Responda somente com JSON neste "
+        'formato: {"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
+    )
+    ultimo_erro = None
+    for modelo in MODELOS:
+        try:
+            resposta = cliente.models.generate_content(
+                model=modelo,
+                contents=instrucao,
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(url_context=types.UrlContext())]
+                ),
+            )
+            texto = (resposta.text or "").strip()
+            return json.loads(texto[texto.find("{"):texto.rfind("}") + 1]).get("cronograma", [])
+        except Exception as erro:
+            ultimo_erro = erro
+    raise ultimo_erro
+
+
 def atualizar_edital(edital_id, resultado):
     cliente_supabase().table("editais").update({"resultado": resultado}).eq(
         "id", edital_id
@@ -905,7 +939,10 @@ else:
             if st.button("🔄 Atualizar cronograma pela página do concurso", key="atualizar_cron"):
                 with st.spinner("Lendo a página do concurso..."):
                     try:
-                        novo = ler_cronograma(baixar_pagina(link_site))
+                        try:
+                            novo = ler_cronograma_pelo_gemini(link_site)
+                        except Exception:
+                            novo = ler_cronograma(baixar_pagina(link_site))
                         if novo:
                             resultado["cronograma"] = novo
                             st.session_state["resultado"] = resultado
@@ -915,8 +952,29 @@ else:
                         else:
                             st.warning("Não achei datas nessa página. Mantive as do edital.")
                     except Exception as erro_site:
-                        st.warning(f"Não consegui ler a página: {erro_site}")
+                        st.warning(
+                            f"Não consegui ler a página ({erro_site}). "
+                            "Use a opção de colar o texto, logo abaixo."
+                        )
             st.caption(f"Página usada: {link_site}")
+
+        with st.expander("📋 Colar o texto da página do concurso"):
+            st.caption("Abra a página, selecione tudo (Ctrl+A), copie e cole aqui.")
+            texto_colado = st.text_area("Texto da página", height=200, key="texto_cron")
+            if st.button("Ler cronograma do texto", key="ler_texto_cron") and texto_colado.strip():
+                with st.spinner("Lendo o texto..."):
+                    try:
+                        novo = ler_cronograma(texto_colado[:60000])
+                        if novo:
+                            resultado["cronograma"] = novo
+                            st.session_state["resultado"] = resultado
+                            if st.session_state.get("edital_id"):
+                                atualizar_edital(st.session_state["edital_id"], resultado)
+                            st.rerun()
+                        else:
+                            st.warning("Não achei datas nesse texto. Mantive as do edital.")
+                    except Exception as erro_texto:
+                        st.warning(f"Não consegui ler o texto: {erro_texto}")
 
         st.markdown("### Quantas questões cai de cada disciplina")
         st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
