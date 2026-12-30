@@ -820,6 +820,28 @@ def tabela_matriz(materias):
     return html
 
 
+def fmt_horas(horas):
+    minutos = int(round(horas * 60 / 5)) * 5
+    h, m = divmod(minutos, 60)
+    return f"{h}h{m:02d}" if m else f"{h}h"
+
+
+def data_prova_edital(resultado, hoje):
+    # shortcut: primeira data futura de evento com "prova" no nome, sem gabarito, resultado ou recurso
+    achadas = []
+    for ev in resultado.get("cronograma") or []:
+        nome = str(ev.get("evento", "")).lower()
+        if "prova" not in nome or any(x in nome for x in ("gabarito", "resultado", "recurso")):
+            continue
+        try:
+            dia = datetime.strptime(ev["data"], "%Y-%m-%d").date()
+        except (KeyError, ValueError, TypeError):
+            continue
+        if dia > hoje:
+            achadas.append(dia)
+    return min(achadas) if achadas else hoje + timedelta(days=60)
+
+
 def limpar_estado_edital():
     for chave in ("resultado", "edital_id", "simulado", "corrigido"):
         st.session_state.pop(chave, None)
@@ -1455,7 +1477,7 @@ else:
         hoje = datetime.now(FUSO).date()
         p1, p2, p3 = st.columns(3)
         data_prova = p1.date_input(
-            "Data da prova", value=hoje + timedelta(days=60),
+            "Data da prova", value=data_prova_edital(resultado, hoje),
             min_value=hoje + timedelta(days=1),
         )
         horas_dia = p2.slider("Horas por dia", 1, 8, 2)
@@ -1498,8 +1520,8 @@ else:
                     "Seu aproveitamento": (
                         f"{round(aprov * 100)}%" if aprov is not None else "sem simulado"
                     ),
-                    "Horas no total": round(horas, 1),
-                    "Horas por semana": round(horas / semanas, 1),
+                    "Horas no total": fmt_horas(horas),
+                    "Horas por semana": fmt_horas(horas / semanas),
                 }
             )
         st.table(linhas_plano)
