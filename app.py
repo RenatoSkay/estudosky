@@ -307,12 +307,16 @@ def detalhar_cargos(texto, nomes):
         "unitária é o peso, e a nota máxima são os pontos. Se os números ficarem "
         "na linha do grupo (por exemplo, Conhecimentos Gerais) e o grupo tiver só "
         "uma matéria, esses números são dessa matéria. "
+        "Se a pontuação for dada por área ou grupo (por exemplo, Conhecimentos "
+        "Gerais) e não por disciplina, deixe pontos null nas matérias, coloque "
+        "em pontos_grupo o total do grupo em cada matéria dele, e copie o valor "
+        "por questão em peso. "
         "Use null somente se o número não aparecer em nenhuma parte do texto. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
         '{"banca": "...", "cargos": [{"nome": "...", '
         '"nota_minima": null, "materias": [{"nome": "...", '
-        '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, '
+        '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, "pontos_grupo": null, '
         '"topicos": ["..."]}]}]}'
         "\n\n" + texto
     )
@@ -516,8 +520,6 @@ def comentar_questao(q):
     return comentarios[: len(q["alternativas"])]
 
 
-# ---------------- Mapa mental ----------------
-
 CORES_RAMOS = [
     "#3f6fb5", "#b8862f", "#3a8a6e", "#a8486f",
     "#6e5aa8", "#3a8a9b", "#b5652f", "#6e8a3a",
@@ -607,8 +609,6 @@ def mostrar_mapa(corpo, altura, titulo):
     components.html(pagina, height=min(int(altura), 1100), scrolling=True)
     return pagina
 
-
-# ---------------- Banco de questões na nuvem (Supabase) ----------------
 
 def salvar_questoes(questoes, edital_id=None):
     linhas = [
@@ -723,8 +723,6 @@ def limpar_banco_nuvem(edital_id=None):
         ).execute()
 
 
-# ---------------- Funções da tela ----------------
-
 def so_markdown(texto):
     for tag in ("<u>", "</u>", "<mark>", "</mark>"):
         texto = texto.replace(tag, "**")
@@ -760,7 +758,7 @@ def tabela_matriz(materias):
         html += (
             f"<tr class='grupo'><td>{grupo}</td>"
             f"<td class='num'>{numero(soma(itens, 'questoes'))}</td>"
-            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos'))}</td></tr>"
+            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos') or itens[0].get('pontos_grupo'))}</td></tr>"
         )
         for m in itens:
             html += (
@@ -771,7 +769,7 @@ def tabela_matriz(materias):
     html += (
         "<tr class='total'><td>Total da prova</td>"
         f"<td class='num'>{numero(soma(materias, 'questoes'))}</td>"
-        "<td></td>" f"<td class='num'>{numero(soma(materias, 'pontos'))}</td></tr></table>"
+        "<td></td>" f"<td class='num'>{numero(soma(materias, 'pontos') or sum(g[0].get('pontos_grupo') or 0 for g in grupos.values()))}</td></tr></table>"
     )
     return html
 
@@ -1123,8 +1121,6 @@ else:
                 for topico in materia["topicos"]:
                     st.write("- " + topico)
 
-    # ---------------- Aba 2: provas ----------------
-
     with aba_provas:
         st.write(
             "Baixe provas de guarda municipal e envie os PDFs aqui. "
@@ -1232,8 +1228,6 @@ else:
                     st.warning(f"Não consegui limpar a nuvem: {erro_nuvem}")
                 st.session_state["banco"] = []
                 st.rerun()
-
-    # ---------------- Aba 3: simulado ----------------
 
     with aba_simulado:
         banco = st.session_state["banco"]
@@ -1394,8 +1388,6 @@ else:
                             )
                     st.rerun()
 
-    # ---------------- Aba 4: mapa mental ----------------
-
     with aba_mapa:
         materia_mapa = st.selectbox(
             "Matéria do mapa mental", [m["nome"] for m in materias], key="materia_mapa"
@@ -1417,8 +1409,6 @@ else:
             corpo_mapa, altura_mapa = desenhar_mapa(materia_mapa, ramos)
             mostrar_mapa(corpo_mapa, altura_mapa, "Mapa mental - " + materia_mapa)
             st.caption("Mapa feito por IA a partir dos tópicos do edital.")
-
-    # ---------------- Aba 5: desempenho ----------------
 
     with aba_desempenho:
         id_edital = st.session_state.get("edital_id")
@@ -1517,8 +1507,6 @@ else:
                 if h2.button("Cancelar", key="nao_hist"):
                     st.session_state.pop("confirmar_hist", None)
                     st.rerun()
-
-    # ---------------- Aba 6: plano de estudos ----------------
 
     with aba_plano:
         st.write(
