@@ -307,16 +307,12 @@ def detalhar_cargos(texto, nomes):
         "unitária é o peso, e a nota máxima são os pontos. Se os números ficarem "
         "na linha do grupo (por exemplo, Conhecimentos Gerais) e o grupo tiver só "
         "uma matéria, esses números são dessa matéria. "
-        "Se a pontuação for dada por área ou grupo (por exemplo, Conhecimentos "
-        "Gerais) e não por disciplina, deixe pontos null nas matérias, coloque "
-        "em pontos_grupo o total do grupo em cada matéria dele, e copie o valor "
-        "por questão em peso. "
         "Use null somente se o número não aparecer em nenhuma parte do texto. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
         '{"banca": "...", "cargos": [{"nome": "...", '
         '"nota_minima": null, "materias": [{"nome": "...", '
-        '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, "pontos_grupo": null, '
+        '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, '
         '"topicos": ["..."]}]}]}'
         "\n\n" + texto
     )
@@ -747,6 +743,10 @@ def soma(materias, campo):
 
 
 def tabela_matriz(materias):
+    for m in materias:
+        p, q = m.get("peso"), m.get("questoes")
+        if isinstance(p, (int, float)) and isinstance(q, (int, float)) and p and q:
+            m["pontos"] = round(p * q, 2)
     grupos = {}
     for m in materias:
         grupos.setdefault(m.get("grupo") or "Matérias", []).append(m)
@@ -758,7 +758,7 @@ def tabela_matriz(materias):
         html += (
             f"<tr class='grupo'><td>{grupo}</td>"
             f"<td class='num'>{numero(soma(itens, 'questoes'))}</td>"
-            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos') or itens[0].get('pontos_grupo'))}</td></tr>"
+            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos'))}</td></tr>"
         )
         for m in itens:
             html += (
@@ -769,7 +769,7 @@ def tabela_matriz(materias):
     html += (
         "<tr class='total'><td>Total da prova</td>"
         f"<td class='num'>{numero(soma(materias, 'questoes'))}</td>"
-        "<td></td>" f"<td class='num'>{numero(soma(materias, 'pontos') or sum(g[0].get('pontos_grupo') or 0 for g in grupos.values()))}</td></tr></table>"
+        "<td></td>" f"<td class='num'>{numero(soma(materias, 'pontos'))}</td></tr></table>"
     )
     return html
 
