@@ -298,13 +298,14 @@ def detalhar_cargos(texto, nomes):
         "Procure o quadro ou tabela de disciplinas da prova (colunas como "
         "disciplina, número de questões, peso ou pontos) e copie os números "
         "dele para todas as matérias, inclusive Língua Portuguesa. Se o edital "
-        "der só o peso de cada questão, pontos é questões vezes o peso. "
+        "der o valor de cada questão, coloque em peso o valor de uma questão e em "
+        "pontos a nota máxima da matéria, copiando os dois do edital. "
         "Use null somente se o número não aparecer em nenhuma parte do texto. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
         '{"banca": "...", "cargos": [{"nome": "...", '
         '"nota_minima": null, "materias": [{"nome": "...", '
-        '"grupo": "...", "questoes": 0, "pontos": 0, '
+        '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, '
         '"topicos": ["..."]}]}]}'
         "\n\n" + texto
     )
@@ -761,24 +762,24 @@ def tabela_matriz(materias):
         grupos.setdefault(m.get("grupo") or "Matérias", []).append(m)
     html = (
         "<table class='matriz'><tr><th>Disciplina</th>"
-        "<th class='num'>Questões</th><th class='num'>Pontos</th></tr>"
+        "<th class='num'>Questões</th><th class='num'>Por questão</th><th class='num'>Pontos</th></tr>"
     )
     for grupo, itens in grupos.items():
         html += (
             f"<tr class='grupo'><td>{grupo}</td>"
             f"<td class='num'>{numero(soma(itens, 'questoes'))}</td>"
-            f"<td class='num'>{numero(soma(itens, 'pontos'))}</td></tr>"
+            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos'))}</td></tr>"
         )
         for m in itens:
             html += (
                 f"<tr><td>{m['nome']}</td>"
                 f"<td class='num'>{numero(m.get('questoes'))}</td>"
-                f"<td class='num'>{numero(m.get('pontos'))}</td></tr>"
+                f"<td class='num'>{numero(m.get('peso'))}</td>" f"<td class='num'>{numero(m.get('pontos'))}</td></tr>"
             )
     html += (
         "<tr class='total'><td>Total da prova</td>"
         f"<td class='num'>{numero(soma(materias, 'questoes'))}</td>"
-        f"<td class='num'>{numero(soma(materias, 'pontos'))}</td></tr></table>"
+        "<td></td>" f"<td class='num'>{numero(soma(materias, 'pontos'))}</td></tr></table>"
     )
     return html
 
