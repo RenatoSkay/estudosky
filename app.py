@@ -329,24 +329,60 @@ def analisar_edital(texto):
                 cargos.append(c)
     if not cargos:
         raise RuntimeError("Não encontrei cargos nesse edital.")
-    cronograma = []
+    cronograma, link = [], None
     try:
         dados = pedir_json(
             "Do edital abaixo, extraia o cronograma com as datas importantes "
             "(inscrições, pagamento da taxa, prova objetiva, gabarito, resultado). "
             "Inclua só eventos com data completa, no formato AAAA-MM-DD. "
+            "Em link, coloque o endereço do site oficial do concurso, onde saem "
+            "as publicações e o cronograma, se aparecer no edital, ou null. "
             "Responda somente com JSON neste formato: "
-            '{"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
+            '{"link": null, "cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
             "\n\n" + texto
         )
         cronograma = dados.get("cronograma", [])
+        link = dados.get("link")
     except Exception:
         pass  # shortcut: o cronograma é opcional, se falhar o edital segue sem ele
     return {
         "banca": lista.get("banca") or "banca não identificada",
         "cargos": cargos,
         "cronograma": cronograma,
+        "link": link,
     }
+
+
+def baixar_pagina(link):
+    # shortcut: lê só HTML simples; páginas montadas por JavaScript não funcionam
+    import re
+    import requests
+
+    if not str(link).startswith(("http://", "https://")):
+        raise RuntimeError("link inválido")
+    resposta = requests.get(link, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+    resposta.raise_for_status()
+    texto = re.sub(r"(?is)<(script|style).*?</\1>", " ", resposta.text)
+    texto = re.sub(r"<[^>]+>", " ", texto)
+    return re.sub(r"\s+", " ", html_lib.unescape(texto))[:60000]
+
+
+def ler_cronograma(texto):
+    dados = pedir_json(
+        "Do texto da página abaixo, extraia o cronograma do concurso com as "
+        "datas importantes (inscrições, pagamento da taxa, prova objetiva, "
+        "gabarito, resultado). Inclua só eventos com data completa, no formato "
+        "AAAA-MM-DD. Responda somente com JSON neste formato: "
+        '{"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
+        "\n\n" + texto
+    )
+    return dados.get("cronograma", [])
+
+
+def atualizar_edital(edital_id, resultado):
+    cliente_supabase().table("editais").update({"resultado": resultado}).eq(
+        "id", edital_id
+    ).eq("dono", st.user.email).execute()
 
 
 def gerar_simulado(banca, cargo, materia, topicos, quantidade):
@@ -863,6 +899,24 @@ else:
                     f"<span class='selo'>{html_lib.escape(str(nome_ev))}</span></div>",
                     unsafe_allow_html=True,
                 )
+
+        link_site = resultado.get("link")
+        if link_site:
+            if st.button("🔄 Atualizar cronograma pela página do concurso", key="atualizar_cron"):
+                with st.spinner("Lendo a página do concurso..."):
+                    try:
+                        novo = ler_cronograma(baixar_pagina(link_site))
+                        if novo:
+                            resultado["cronograma"] = novo
+                            st.session_state["resultado"] = resultado
+                            if st.session_state.get("edital_id"):
+                                atualizar_edital(st.session_state["edital_id"], resultado)
+                            st.rerun()
+                        else:
+                            st.warning("Não achei datas nessa página. Mantive as do edital.")
+                    except Exception as erro_site:
+                        st.warning(f"Não consegui ler a página: {erro_site}")
+            st.caption(f"Página usada: {link_site}")
 
         st.markdown("### Quantas questões cai de cada disciplina")
         st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
