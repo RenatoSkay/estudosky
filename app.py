@@ -317,10 +317,13 @@ def detalhar_cargos(texto, nomes, pdf=None):
         "edital. A quantidade de questões e os pontos podem mudar de um cargo "
         "para outro, então use os números do próprio cargo. "
         "Procure o quadro ou tabela de disciplinas da prova (colunas como "
-        "disciplina, número de questões, peso ou pontos) e copie os números "
+        "disciplina, quantidade de questões, pontuação unitária, nota máxima) e copie os números "
         "dele para todas as matérias, inclusive Língua Portuguesa. Se o edital "
         "der o valor de cada questão, coloque em peso o valor de uma questão e em "
-        "pontos a nota máxima da matéria, copiando os dois do edital. "
+        "pontos a nota máxima da matéria, copiando os dois do edital. A pontuação "
+        "unitária é o peso, e a nota máxima são os pontos. Se os números ficarem "
+        "na linha do grupo (por exemplo, Conhecimentos Gerais) e o grupo tiver só "
+        "uma matéria, esses números são dessa matéria. "
         "Use null somente se o número não aparecer em nenhuma parte do texto. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
@@ -840,8 +843,8 @@ with st.expander("🔑 Minha chave do Gemini"):
                 salvar_chave(nova.strip())
                 st.rerun()
 
-aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano = st.tabs(
-    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho", "📅 Plano"]
+aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano, aba_cronograma = st.tabs(
+    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho", "📅 Plano", "🗓️ Cronograma"]
 )
 
 # ---------------- Aba 1: edital ----------------
@@ -945,7 +948,7 @@ with aba_edital:
 resultado = st.session_state.get("resultado")
 
 if not resultado:
-    for aba in (aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano):
+    for aba in (aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano, aba_cronograma):
         with aba:
             st.info("Primeiro abra um edital na aba Edital.")
 else:
@@ -966,6 +969,7 @@ else:
         c2.metric("Questões", numero(soma(materias, "questoes")))
         c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
 
+        aba_cronograma.__enter__()  # shortcut: joga o bloco abaixo para a aba Cronograma sem reindentar
         futuros = []
         for ev in resultado.get("cronograma") or []:
             try:
@@ -1024,6 +1028,7 @@ else:
                             st.warning("Não achei datas nesse texto. Mantive as do edital.")
                     except Exception as erro_texto:
                         st.warning(f"Não consegui ler o texto: {erro_texto}")
+        aba_cronograma.__exit__(None, None, None)
 
         st.markdown("### Quantas questões cai de cada disciplina")
         st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
