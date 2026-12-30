@@ -253,23 +253,6 @@ def paginas_do_pdf(arquivo):
     return [pagina.extract_text() or "" for pagina in leitor.pages]
 
 
-def pdf_das_paginas(arquivo, numeros):
-    # shortcut: manda ao Gemini só as páginas úteis do edital, para ele ver as tabelas inteiras
-    from io import BytesIO
-    from pypdf import PdfWriter
-
-    arquivo.seek(0)
-    leitor = PdfReader(arquivo)
-    escolhidas = [n for n in (numeros or []) if 1 <= n <= len(leitor.pages)]
-    escolhidas = escolhidas or list(range(1, len(leitor.pages) + 1))
-    escritor = PdfWriter()
-    for n in sorted(escolhidas):
-        escritor.add_page(leitor.pages[n - 1])
-    saida = BytesIO()
-    escritor.write(saida)
-    return saida.getvalue()
-
-
 def filtrar_paginas(paginas):
     todo = "\n".join(paginas)
     st.session_state["paginas_escolhidas"] = list(range(1, len(paginas) + 1))
@@ -869,9 +852,71 @@ with st.expander("🔑 Minha chave do Gemini"):
                 salvar_chave(nova.strip())
                 st.rerun()
 
-aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano, aba_cronograma = st.tabs(
-    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho", "📅 Plano", "🗓️ Cronograma"]
+aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano, aba_cronograma, *aba_extra = st.tabs(
+    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho", "📅 Plano", "🗓️ Cronograma"] + (["🛠️ Administrador"] if str(st.user.email).lower() in SEM_LIMITE else [])
 )
+
+# ---------------- Aba Admin (só para quem está em SEM_LIMITE) ----------------
+
+if aba_extra:
+    with aba_extra[0]:
+        st.markdown('### Administração')
+        banco_db = cliente_supabase()
+        inicio = datetime.now(FUSO).replace(hour=0, minute=0, second=0, microsecond=0)
+
+        def eh_hoje(texto):
+            try:
+                return datetime.fromisoformat(str(texto).replace('Z', '+00:00')) >= inicio
+            except ValueError:
+                return False
+
+        todos_usos = banco_db.table('usos').select('email, criado_em').limit(10000).execute().data
+        todos_editais = banco_db.table('editais').select('id, nome, dono').order('id', desc=True).execute().data
+        com_chave = [c['email'] for c in banco_db.table('chaves').select('email').execute().data]
+        resumo = {}
+
+        def linha(email):
+            return resumo.setdefault(email, {'Usuário': email, 'Usos hoje': 0, 'Usos no total': 0, 'Editais': 0, 'Chave própria': 'Não'})
+
+        for u in todos_usos:
+            r = linha(u['email'])
+            r['Usos no total'] += 1
+            if eh_hoje(u['criado_em']):
+                r['Usos hoje'] += 1
+        for e in todos_editais:
+            if e.get('dono'):
+                linha(e['dono'])['Editais'] += 1
+        for email in com_chave:
+            linha(email)['Chave própria'] = 'Sim'
+
+        st.markdown('#### Usuários')
+        if resumo:
+            st.table(list(resumo.values()))
+        else:
+            st.info('Ainda não há usuários.')
+
+        st.markdown('#### Zerar usos de hoje')
+        if resumo:
+            alvo = st.selectbox('Usuário', list(resumo.keys()), key='admin_zerar')
+            if st.button('Zerar usos de hoje', key='admin_zerar_btn'):
+                banco_db.table('usos').delete().eq('email', alvo).gte('criado_em', inicio.isoformat()).execute()
+                st.rerun()
+
+        st.markdown('#### Apagar editais e questões')
+        if todos_editais:
+            rotulos = {e['id']: '{} ({})'.format(e['nome'], e.get('dono')) for e in todos_editais}
+            escolhido_id = st.selectbox('Edital', list(rotulos.keys()), format_func=lambda i: rotulos[i], key='admin_edital')
+            n_q = banco_db.table('questoes').select('id', count='exact').eq('edital_id', escolhido_id).execute().count or 0
+            st.caption('{} questões neste edital.'.format(n_q))
+            confirma = st.checkbox('Confirmo que quero apagar', key='admin_confirma')
+            a1, a2 = st.columns(2)
+            if a1.button('Apagar só as questões', key='admin_apagar_q') and confirma:
+                limpar_banco_nuvem(escolhido_id)
+                st.rerun()
+            if a2.button('Apagar o edital inteiro', key='admin_apagar_e') and confirma:
+                apagar_edital(escolhido_id)
+                st.rerun()
+
 
 # ---------------- Aba 1: edital ----------------
 
@@ -1520,8 +1565,8 @@ else:
                     "Seu aproveitamento": (
                         f"{round(aprov * 100)}%" if aprov is not None else "sem simulado"
                     ),
-                    "Horas no total": fmt_horas(horas),
                     "Horas por semana": fmt_horas(horas / semanas),
+                    "Horas no total": fmt_horas(horas),
                 }
             )
         st.table(linhas_plano)
