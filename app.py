@@ -255,7 +255,7 @@ def paginas_do_pdf(arquivo):
 
 def filtrar_paginas(paginas):
     todo = "\n".join(paginas)
-    if len(paginas) <= 60:
+    if len(paginas) <= 100:
         return todo
     resumo = "\n".join(f"[Página {i + 1}] {p[:300]}" for i, p in enumerate(paginas))
     resposta = pedir_json(
