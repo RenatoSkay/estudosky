@@ -148,8 +148,34 @@ if col_s.button("Sair"):
 
 
 @st.cache_resource
-def cliente_gemini():
-    return genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+def cliente_gemini(chave):
+    return genai.Client(api_key=chave)
+
+
+def chave_do_usuario():
+    if "chave_gemini" not in st.session_state:
+        resposta = (
+            cliente_supabase().table("chaves")
+            .select("chave").eq("email", st.user.email).execute()
+        )
+        st.session_state["chave_gemini"] = (
+            resposta.data[0]["chave"] if resposta.data else None
+        )
+    return st.session_state["chave_gemini"]
+
+
+def salvar_chave(chave):
+    cliente_supabase().table("chaves").upsert(
+        {"email": st.user.email, "chave": chave}
+    ).execute()
+    st.session_state["chave_gemini"] = chave
+
+
+def remover_chave():
+    cliente_supabase().table("chaves").delete().eq(
+        "email", st.user.email
+    ).execute()
+    st.session_state["chave_gemini"] = None
 
 
 @st.cache_resource
@@ -183,17 +209,23 @@ def usos_hoje():
 
 
 def pedir_json(instrucao):
-    # shortcut: conta o uso antes da chamada, mesmo se ela falhar; ajustar se incomodar
-    if str(st.user.email).lower() not in SEM_LIMITE and usos_hoje() >= LIMITE_DIARIO:
-        raise RuntimeError(
-            f"Você chegou ao limite de {LIMITE_DIARIO} usos de IA por hoje. Volte amanhã."
-        )
-    cliente_supabase().table("usos").insert({"email": st.user.email}).execute()
+    chave = chave_do_usuario()
+    if chave:
+        cliente = cliente_gemini(chave)
+    else:
+        cliente = cliente_gemini(st.secrets["GEMINI_API_KEY"])
+        # shortcut: conta o uso antes da chamada, mesmo se ela falhar; ajustar se incomodar
+        if str(st.user.email).lower() not in SEM_LIMITE and usos_hoje() >= LIMITE_DIARIO:
+            raise RuntimeError(
+                f"Você chegou ao limite de {LIMITE_DIARIO} usos de IA por hoje. "
+                "Volte amanhã ou cole a sua própria chave do Gemini."
+            )
+        cliente_supabase().table("usos").insert({"email": st.user.email}).execute()
     ultimo_erro = None
     for modelo in MODELOS:
         for tentativa in range(3):
             try:
-                resposta = cliente_gemini().models.generate_content(
+                resposta = cliente.models.generate_content(
                     model=modelo,
                     contents=instrucao,
                     config=types.GenerateContentConfig(
@@ -656,6 +688,24 @@ def limpar_estado_edital():
 
 if "banco" not in st.session_state:
     st.session_state["banco"] = []
+
+with st.expander("🔑 Minha chave do Gemini"):
+    if chave_do_usuario():
+        st.success("Você está usando a sua própria chave, sem limite diário.")
+        if st.button("Remover minha chave"):
+            remover_chave()
+            st.rerun()
+    else:
+        st.write(
+            f"Sem chave própria, você tem {LIMITE_DIARIO} usos de IA por dia. "
+            "Cole a sua para usar sem limite. Crie uma de graça em "
+            "aistudio.google.com/apikey."
+        )
+        nova = st.text_input("Chave do Gemini", type="password")
+        if st.button("Salvar chave", type="primary"):
+            if nova.strip():
+                salvar_chave(nova.strip())
+                st.rerun()
 
 aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho = st.tabs(
     ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho"]
