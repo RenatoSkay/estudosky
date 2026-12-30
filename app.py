@@ -262,7 +262,7 @@ def filtrar_paginas(paginas):
         "Abaixo está o começo de cada página de um edital de concurso. "
         "Diga quais intervalos de páginas contêm a lista de cargos e vagas, "
         "a quantidade de questões, a pontuação e a nota mínima das provas, e "
-        "o conteúdo programático de cada cargo. Seja generoso e inclua as "
+        "o conteúdo programático de cada cargo, e o cronograma com as datas. Seja generoso e inclua as "
         "páginas de continuação. Responda somente com JSON neste formato: "
         '{"intervalos": [[1, 5], [40, 62]]}'
         "\n\n" + resumo
@@ -329,7 +329,24 @@ def analisar_edital(texto):
                 cargos.append(c)
     if not cargos:
         raise RuntimeError("Não encontrei cargos nesse edital.")
-    return {"banca": lista.get("banca") or "banca não identificada", "cargos": cargos}
+    cronograma = []
+    try:
+        dados = pedir_json(
+            "Do edital abaixo, extraia o cronograma com as datas importantes "
+            "(inscrições, pagamento da taxa, prova objetiva, gabarito, resultado). "
+            "Inclua só eventos com data completa, no formato AAAA-MM-DD. "
+            "Responda somente com JSON neste formato: "
+            '{"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
+            "\n\n" + texto
+        )
+        cronograma = dados.get("cronograma", [])
+    except Exception:
+        pass  # shortcut: o cronograma é opcional, se falhar o edital segue sem ele
+    return {
+        "banca": lista.get("banca") or "banca não identificada",
+        "cargos": cargos,
+        "cronograma": cronograma,
+    }
 
 
 def gerar_simulado(banca, cargo, materia, topicos, quantidade):
@@ -707,8 +724,8 @@ with st.expander("🔑 Minha chave do Gemini"):
                 salvar_chave(nova.strip())
                 st.rerun()
 
-aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho = st.tabs(
-    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho"]
+aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano = st.tabs(
+    ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho", "📅 Plano"]
 )
 
 # ---------------- Aba 1: edital ----------------
@@ -809,7 +826,7 @@ with aba_edital:
 resultado = st.session_state.get("resultado")
 
 if not resultado:
-    for aba in (aba_provas, aba_simulado, aba_mapa, aba_desempenho):
+    for aba in (aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano):
         with aba:
             st.info("Primeiro abra um edital na aba Edital.")
 else:
@@ -829,6 +846,23 @@ else:
         c1.metric("Disciplinas", len(materias))
         c2.metric("Questões", numero(soma(materias, "questoes")))
         c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
+
+        futuros = []
+        for ev in resultado.get("cronograma") or []:
+            try:
+                dia = datetime.strptime(ev["data"], "%Y-%m-%d").date()
+            except (KeyError, ValueError, TypeError):
+                continue
+            if dia >= datetime.now(FUSO).date():
+                futuros.append((dia, ev.get("evento", "")))
+        if futuros:
+            st.markdown("### Cronograma do edital")
+            for dia, nome_ev in sorted(futuros):
+                st.markdown(
+                    f"<div class='cartao'><b>{dia.strftime('%d/%m/%Y')}</b>"
+                    f"<span class='selo'>{html_lib.escape(str(nome_ev))}</span></div>",
+                    unsafe_allow_html=True,
+                )
 
         st.markdown("### Quantas questões cai de cada disciplina")
         st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
@@ -1240,3 +1274,66 @@ else:
                 if h2.button("Cancelar", key="nao_hist"):
                     st.session_state.pop("confirmar_hist", None)
                     st.rerun()
+
+    # ---------------- Aba 6: plano de estudos ----------------
+
+    with aba_plano:
+        st.write(
+            "Informe a data da prova e o tempo que você tem. O plano dá mais "
+            "horas às matérias que valem mais questões e às que você mais erra."
+        )
+        hoje = datetime.now(FUSO).date()
+        p1, p2, p3 = st.columns(3)
+        data_prova = p1.date_input(
+            "Data da prova", value=hoje + timedelta(days=60),
+            min_value=hoje + timedelta(days=1),
+        )
+        horas_dia = p2.slider("Horas por dia", 1, 8, 2)
+        dias_sem = p3.slider("Dias por semana", 1, 7, 5)
+
+        dias_ate = (data_prova - hoje).days
+        semanas = max(dias_ate / 7, 1 / 7)
+        total_horas = max(round(semanas * dias_sem * horas_dia), 1)
+
+        try:
+            hist_plano = listar_resultados(st.session_state.get("edital_id"))
+        except Exception:
+            hist_plano = []
+        desempenho = {}
+        for r in hist_plano:
+            d = desempenho.setdefault(r.get("materia"), [0, 0])
+            d[0] += r.get("acertos") or 0
+            d[1] += r.get("total") or 0
+
+        itens_plano = []
+        for m in materias:
+            acertou, feitas = desempenho.get(m["nome"], [0, 0])
+            aprov = acertou / feitas if feitas else None
+            fraqueza = 0.5 if aprov is None else 1 - aprov
+            peso = (m.get("questoes") or 1) * (1 + fraqueza)
+            itens_plano.append((m, aprov, peso))
+        soma_pesos = sum(p for _, _, p in itens_plano) or 1
+
+        q1, q2 = st.columns(2)
+        q1.metric("Dias até a prova", dias_ate)
+        q2.metric("Horas de estudo no total", total_horas)
+
+        linhas_plano = []
+        for m, aprov, peso in sorted(itens_plano, key=lambda t: -t[2]):
+            horas = total_horas * peso / soma_pesos
+            linhas_plano.append(
+                {
+                    "Matéria": m["nome"],
+                    "Questões": numero(m.get("questoes")),
+                    "Seu aproveitamento": (
+                        f"{round(aprov * 100)}%" if aprov is not None else "sem simulado"
+                    ),
+                    "Horas no total": round(horas, 1),
+                    "Horas por semana": round(horas / semanas, 1),
+                }
+            )
+        st.table(linhas_plano)
+        st.caption(
+            "Matérias com mais questões e com mais erros ficam no topo. "
+            "Faça simulados para o plano conhecer seus pontos fracos."
+        )
