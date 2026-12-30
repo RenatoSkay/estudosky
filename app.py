@@ -253,8 +253,26 @@ def paginas_do_pdf(arquivo):
     return [pagina.extract_text() or "" for pagina in leitor.pages]
 
 
+def pdf_das_paginas(arquivo, numeros):
+    # shortcut: manda ao Gemini só as páginas úteis do edital, para ele ver as tabelas inteiras
+    from io import BytesIO
+    from pypdf import PdfWriter
+
+    arquivo.seek(0)
+    leitor = PdfReader(arquivo)
+    escolhidas = [n for n in (numeros or []) if 1 <= n <= len(leitor.pages)]
+    escolhidas = escolhidas or list(range(1, len(leitor.pages) + 1))
+    escritor = PdfWriter()
+    for n in sorted(escolhidas):
+        escritor.add_page(leitor.pages[n - 1])
+    saida = BytesIO()
+    escritor.write(saida)
+    return saida.getvalue()
+
+
 def filtrar_paginas(paginas):
     todo = "\n".join(paginas)
+    st.session_state["paginas_escolhidas"] = list(range(1, len(paginas) + 1))
     if len(paginas) <= 20:
         return todo
     resumo = "\n".join(f"[Página {i + 1}] {p[:300]}" for i, p in enumerate(paginas))
@@ -276,10 +294,13 @@ def filtrar_paginas(paginas):
         return todo
     texto = "\n".join(p for i, p in enumerate(paginas, start=1) if i in escolhidas)
     # shortcut: se o filtro achar pouco texto, usa o edital inteiro
-    return texto if len(texto) > 3000 else todo
+    usar = len(texto) > 3000
+    if usar:
+        st.session_state["paginas_escolhidas"] = sorted(escolhidas)
+    return texto if usar else todo
 
 
-def detalhar_cargos(texto, nomes):
+def detalhar_cargos(texto, nomes, pdf=None):
     instrucao = (
         "Você receberá o texto de um edital de concurso público. "
         "Considere somente estes cargos, copiando os nomes exatamente: "
@@ -307,12 +328,20 @@ def detalhar_cargos(texto, nomes):
         '"nota_minima": null, "materias": [{"nome": "...", '
         '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, '
         '"topicos": ["..."]}]}]}'
-        "\n\n" + texto
+        "\n\n"
     )
-    return pedir_json(instrucao)
+    if pdf:
+        instrucao += (
+            "O edital está no PDF anexo. Leia as tabelas com atenção, coluna "
+            "por coluna, principalmente o quadro de disciplinas."
+        )
+        return pedir_json(
+            [types.Part.from_bytes(data=pdf, mime_type="application/pdf"), instrucao]
+        )
+    return pedir_json(instrucao + texto)
 
 
-def analisar_edital(texto):
+def analisar_edital(texto, pdf=None):
     lista = pedir_json(
         "Você receberá o texto de um edital de concurso público. "
         "Identifique a banca organizadora e liste TODOS os cargos, sem "
@@ -328,7 +357,7 @@ def analisar_edital(texto):
     for orgao, nomes in por_orgao.items():
         # shortcut: lotes de 6 cargos por chamada, baixar se a IA voltar a esquecer cargos
         for i in range(0, len(nomes), 6):
-            detalhe = detalhar_cargos(texto, nomes[i:i + 6])
+            detalhe = detalhar_cargos(texto, nomes[i:i + 6], pdf)
             for c in detalhe.get("cargos", []):
                 if len(por_orgao) > 1:
                     c["nome"] = f"{c['nome']} ({orgao})"
@@ -860,7 +889,10 @@ with aba_edital:
             with st.spinner("Lendo o edital, pode levar um minuto..."):
                 try:
                     texto = filtrar_paginas(paginas_do_pdf(arquivo))
-                    resultado_novo = analisar_edital(texto)
+                    pdf_util = pdf_das_paginas(
+                        arquivo, st.session_state.get("paginas_escolhidas")
+                    )
+                    resultado_novo = analisar_edital(texto, pdf_util)
                     limpar_estado_edital()
                     st.session_state["resultado"] = resultado_novo
                     st.session_state["edital_id"] = salvar_edital(resultado_novo)
