@@ -278,7 +278,6 @@ def filtrar_paginas(paginas):
         if any(k in baixo for k in ("nota máxima", "pontuação")):
             escolhidas.add(i)
     texto = "\n".join(p for i, p in enumerate(paginas, start=1) if i in escolhidas)
-    # shortcut: se o filtro achar pouco texto, usa o edital inteiro
     return texto if len(texto) > 3000 else todo
 
 
@@ -303,18 +302,17 @@ def detalhar_cargos(texto, nomes):
         "dele para todas as matérias, inclusive Língua Portuguesa. Se o edital "
         "der o valor de cada questão, coloque em peso o valor de uma questão e em "
         "pontos a nota máxima da matéria, copiando os dois do edital. A pontuação "
-        "unitária é o peso, e a nota máxima são os pontos. Se os números ficarem "
-        "na linha do grupo (por exemplo, Conhecimentos Gerais) e o grupo tiver só "
-        "uma matéria, esses números são dessa matéria. "
+        "unitária é o peso, e a nota máxima são os pontos. "
         "Use null somente se o número não aparecer em nenhuma parte do texto. "
         "Os números podem estar espalhados pelo edital: junte as partes. Se "
         "houver números diferentes, use os da prova objetiva e confira que "
         "questões vezes valor por questão dá a pontuação máxima. "
+        "Se a quantidade vier por área, deixe questoes null e ponha o total da área em questoes_grupo. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
         '{"banca": "...", "cargos": [{"nome": "...", '
         '"nota_minima": null, "materias": [{"nome": "...", '
-        '"grupo": "...", "questoes": 0, "peso": 0, "pontos": 0, '
+        '"grupo": "...", "questoes": 0, "questoes_grupo": null, "peso": 0, "pontos": 0, '
         '"topicos": ["..."]}]}]}'
         "\n\n" + texto
     )
@@ -358,7 +356,7 @@ def analisar_edital(texto):
         cronograma = dados.get("cronograma", [])
         link = dados.get("link")
     except Exception:
-        pass  # shortcut: o cronograma é opcional, se falhar o edital segue sem ele
+        pass
     etapas = []
     try:
         etapas = pedir_json(
@@ -752,6 +750,21 @@ def soma(materias, campo):
     return total
 
 
+def grupo_q(itens):
+    return itens[0].get("questoes_grupo")
+
+
+def pg(itens):
+    return round((grupo_q(itens) or 0) * (itens[0].get("peso") or 0), 2)
+
+
+def total_q(ms):
+    g = {}
+    for m in ms:
+        g.setdefault(m.get("grupo"), []).append(m)
+    return sum(soma(i, "questoes") or grupo_q(i) or 0 for i in g.values())
+
+
 def tabela_matriz(materias):
     for m in materias:
         p, q = m.get("peso"), m.get("questoes")
@@ -767,8 +780,8 @@ def tabela_matriz(materias):
     for grupo, itens in grupos.items():
         html += (
             f"<tr class='grupo'><td>{grupo}</td>"
-            f"<td class='num'>{numero(soma(itens, 'questoes'))}</td>"
-            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos'))}</td></tr>"
+            f"<td class='num'>{numero(soma(itens, 'questoes') or grupo_q(itens))}</td>"
+            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos') or pg(itens))}</td></tr>"
         )
         for m in itens:
             html += (
@@ -778,8 +791,8 @@ def tabela_matriz(materias):
             )
     html += (
         "<tr class='total'><td>Total da prova</td>"
-        f"<td class='num'>{numero(soma(materias, 'questoes'))}</td>"
-        "<td></td>" f"<td class='num'>{numero(soma(materias, 'pontos'))}</td></tr></table>"
+        f"<td class='num'>{numero(total_q(materias))}</td>"
+        "<td></td>" f"<td class='num'>{numero(round(sum(soma(i, 'pontos') or pg(i) for i in grupos.values()), 2))}</td></tr></table>"
     )
     return html
 
@@ -856,11 +869,8 @@ aba_edital, aba_provas, aba_simulado, aba_mapa, aba_desempenho, aba_plano, aba_c
     ["📄 Edital", "🗂️ Provas", "📝 Simulado", "🧠 Mapa mental", "📊 Desempenho", "📅 Plano", "🗓️ Cronograma"] + (["🛠️ Administrador"] if str(st.user.email).lower() in SEM_LIMITE else [])
 )
 
-# ---------------- Aba Admin (só para quem está em SEM_LIMITE) ----------------
-
 if aba_extra:
     with aba_extra[0]:
-        st.markdown('### Administração')
         banco_db = cliente_supabase()
         inicio = datetime.now(FUSO).replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -937,7 +947,7 @@ if aba_extra:
                 st.rerun()
 
 
-# ---------------- Aba 1: edital ----------------
+
 
 with aba_edital:
     modo = st.session_state.get("modo_edital")
@@ -1053,7 +1063,7 @@ else:
 
         c1, c2, c3 = st.columns(3)
         c1.metric("Disciplinas", len(materias))
-        c2.metric("Questões", numero(soma(materias, "questoes")))
+        c2.metric("Questões", numero(total_q(materias)))
         c3.metric("Nota mínima", numero(cargo.get("nota_minima")))
 
         aba_cronograma.__enter__()
@@ -1096,7 +1106,6 @@ else:
             st.caption(f"Página usada: {link_site}")
 
         with st.expander("📋 Colar o texto da página do concurso"):
-            st.caption("Abra a página, selecione tudo (Ctrl+A), copie e cole aqui.")
             texto_colado = st.text_area("Texto da página", height=200, key="texto_cron")
             if st.button("Ler cronograma do texto", key="ler_texto_cron") and texto_colado.strip():
                 with st.spinner("Lendo o texto..."):
