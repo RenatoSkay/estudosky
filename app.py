@@ -307,6 +307,9 @@ def detalhar_cargos(texto, nomes):
         "na linha do grupo (por exemplo, Conhecimentos Gerais) e o grupo tiver só "
         "uma matéria, esses números são dessa matéria. "
         "Use null somente se o número não aparecer em nenhuma parte do texto. "
+        "Os números podem estar espalhados pelo edital: junte as partes. Se "
+        "houver números diferentes, use os da prova objetiva e confira que "
+        "questões vezes valor por questão dá a pontuação máxima. "
         "Informe ainda a nota mínima para aprovação, se houver. "
         "Responda somente com JSON neste formato: "
         '{"banca": "...", "cargos": [{"nome": "...", '
