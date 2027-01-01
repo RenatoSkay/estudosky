@@ -740,18 +740,32 @@ def soma(materias, campo):
 
 
 def grupo_q(itens):
-    return itens[0].get("questoes_grupo")
+    for m in itens:
+        if m.get("questoes_grupo"):
+            return m["questoes_grupo"]
+    return None
+
+
+def por_grupo(itens):
+    return grupo_q(itens) and not soma(itens, "questoes")
+
+
+def peso_g(itens):
+    for m in itens:
+        if m.get("peso"):
+            return m["peso"]
+    return 0
 
 
 def pg(itens):
-    return round((grupo_q(itens) or 0) * (itens[0].get("peso") or 0), 2)
+    return round((grupo_q(itens) or 0) * peso_g(itens), 2)
 
 
 def total_q(ms):
     g = {}
     for m in ms:
         g.setdefault(m.get("grupo"), []).append(m)
-    return sum(soma(i, "questoes") or grupo_q(i) or 0 for i in g.values())
+    return sum(grupo_q(i) if por_grupo(i) else soma(i, "questoes") for i in g.values())
 
 
 def tabela_matriz(materias):
@@ -769,10 +783,13 @@ def tabela_matriz(materias):
     for grupo, itens in grupos.items():
         html += (
             f"<tr class='grupo'><td>{grupo}</td>"
-            f"<td class='num'>{numero(soma(itens, 'questoes') or grupo_q(itens))}</td>"
-            "<td></td>" f"<td class='num'>{numero(soma(itens, 'pontos') or pg(itens))}</td></tr>"
+            f"<td class='num'>{numero(grupo_q(itens) if por_grupo(itens) else soma(itens, 'questoes'))}</td>"
+            f"<td class='num'>{numero(peso_g(itens)) if por_grupo(itens) else ''}</td>" f"<td class='num'>{numero(pg(itens) if por_grupo(itens) else soma(itens, 'pontos'))}</td></tr>"
         )
         for m in itens:
+            if por_grupo(itens):
+                html += f"<tr><td>{m['nome']}</td><td></td><td></td><td></td></tr>"
+                continue
             html += (
                 f"<tr><td>{m['nome']}</td>"
                 f"<td class='num'>{numero(m.get('questoes'))}</td>"
@@ -781,7 +798,7 @@ def tabela_matriz(materias):
     html += (
         "<tr class='total'><td>Total da prova</td>"
         f"<td class='num'>{numero(total_q(materias))}</td>"
-        "<td></td>" f"<td class='num'>{numero(round(sum(soma(i, 'pontos') or pg(i) for i in grupos.values()), 2))}</td></tr></table>"
+        "<td></td>" f"<td class='num'>{numero(round(sum(pg(i) if por_grupo(i) else soma(i, 'pontos') for i in grupos.values()), 2))}</td></tr></table>"
     )
     return html
 
