@@ -357,22 +357,11 @@ def analisar_edital(texto):
         link = dados.get("link")
     except Exception:
         pass
-    etapas = []
-    try:
-        etapas = pedir_json(
-            "Liste as etapas do concurso além da prova objetiva (discursiva, "
-            "didática, títulos, prática...) com a pontuação de cada uma. "
-            'Responda somente com JSON: {"etapas": [{"nome": "...", "pontos": 0}]}'
-            "\n\n" + texto
-        ).get("etapas", [])
-    except Exception:
-        pass
     return {
         "banca": lista.get("banca") or "banca não identificada",
         "cargos": cargos,
         "cronograma": cronograma,
         "link": link,
-        "etapas": etapas,
     }
 
 
@@ -1125,10 +1114,6 @@ else:
 
         st.markdown("### Quantas questões cai de cada disciplina")
         st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
-        if resultado.get("etapas"):
-            st.markdown("### Outras etapas")
-            for et in resultado["etapas"]:
-                st.markdown(f"**{et.get('nome')}**: {numero(et.get('pontos'))} pontos")
 
         st.markdown("### Conteúdo de cada disciplina")
         for materia in materias:
