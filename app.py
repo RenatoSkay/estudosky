@@ -286,7 +286,7 @@ def detalhar_cargos(texto, nomes):
         "Você receberá o texto de um edital de concurso público. "
         "Considere somente estes cargos, copiando os nomes exatamente: "
         + "; ".join(nomes) + ". "
-        "Para cada cargo, liste as matérias cobradas da prova objetiva e, "
+        "Para cada cargo, liste só as matérias da prova objetiva (não inclua discursiva, redação, prova didática nem títulos) e, "
         "dentro de cada matéria, os tópicos do conteúdo programático. "
         "Para cada matéria informe também o grupo (por exemplo, "
         "Conhecimentos Gerais ou Conhecimentos Específicos), a quantidade "
@@ -747,7 +747,7 @@ def grupo_q(itens):
 
 
 def por_grupo(itens):
-    return grupo_q(itens) and not soma(itens, "questoes")
+    return bool(grupo_q(itens))
 
 
 def peso_g(itens):
