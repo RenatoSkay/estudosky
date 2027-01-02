@@ -286,11 +286,11 @@ def detalhar_cargos(texto, nomes):
         "Você receberá o texto de um edital de concurso público. "
         "Considere somente estes cargos, copiando os nomes exatamente: "
         + "; ".join(nomes) + ". "
-        "Para cada cargo, liste só as matérias da prova objetiva (não inclua discursiva, redação, prova didática nem títulos) e, "
+        "Para cada cargo, liste só as matérias da prova objetiva (discursiva, redação, prova didática e títulos vão no campo etapas, com nome e pontos) e, "
         "dentro de cada matéria, os tópicos do conteúdo programático. "
         "Para cada matéria informe também o grupo (por exemplo, "
-        "Conhecimentos Gerais ou Conhecimentos Específicos), a quantidade "
-        "de questões e a pontuação máxima, copiando os números do edital. "
+        "Conhecimentos Gerais ou Específicos), a quantidade "
+        "de questões e a pontuação máxima, copiando do edital. "
         "Se o edital tiver matérias comuns a todos os cargos, ou a um grupo "
         "de cargos (por exemplo, Língua Portuguesa e Informática), inclua "
         "essas matérias em cada cargo a que valem, junto com as específicas "
@@ -309,9 +309,9 @@ def detalhar_cargos(texto, nomes):
         "questões vezes valor por questão dá a pontuação máxima. "
         "Se a quantidade vier por área, deixe questoes null e ponha o total da área em questoes_grupo. "
         "Informe ainda a nota mínima para aprovação, se houver. "
-        "Responda somente com JSON neste formato: "
+        "Responda só com JSON: "
         '{"banca": "...", "cargos": [{"nome": "...", '
-        '"nota_minima": null, "materias": [{"nome": "...", '
+        '"nota_minima": null, "etapas": [{"nome": "...", "pontos": 0}], "materias": [{"nome": "...", '
         '"grupo": "...", "questoes": 0, "questoes_grupo": null, "peso": 0, "pontos": 0, '
         '"topicos": ["..."]}]}]}'
         "\n\n" + texto
@@ -333,8 +333,8 @@ def analisar_edital(texto):
         por_orgao.setdefault(c.get("orgao") or "Geral", []).append(c["nome"])
     cargos = []
     for orgao, nomes in por_orgao.items():
-        for i in range(0, len(nomes), 6):
-            detalhe = detalhar_cargos(texto, nomes[i:i + 6])
+        for i in range(0, len(nomes), 7):
+            detalhe = detalhar_cargos(texto, nomes[i:i + 7])
             for c in detalhe.get("cargos", []):
                 if len(por_orgao) > 1:
                     c["nome"] = f"{c['nome']} ({orgao})"
@@ -373,18 +373,6 @@ def trecho_atual(atual):
         + ". Devolva a lista completa: troque a data dos eventos que a página "
         "traz, e mantenha como estão os eventos que a página não traz.\n\n"
     )
-
-
-def ler_cronograma(texto, atual=None):
-    dados = pedir_json(
-        "Do texto da página abaixo, extraia o cronograma do concurso com as "
-        "datas importantes (inscrições, pagamento da taxa, prova objetiva, "
-        "gabarito, resultado). Inclua só eventos com data completa, no formato "
-        "AAAA-MM-DD. Responda somente com JSON neste formato: "
-        '{"cronograma": [{"evento": "...", "data": "2027-03-15"}]}'
-        "\n\n" + trecho_atual(atual) + texto
-    )
-    return dados.get("cronograma", [])
 
 
 def ler_cronograma_pelo_gemini(link, atual=None):
@@ -768,7 +756,9 @@ def total_q(ms):
     return sum(grupo_q(i) if por_grupo(i) else soma(i, "questoes") for i in g.values())
 
 
-def tabela_matriz(materias):
+def tabela_matriz(materias, etapas=None):
+    materias = [m for m in materias if not any(x in (str(m.get('nome')) + str(m.get('grupo'))).lower() for x in ('discursiv', 'didátic', 'redaç', 'título'))]
+    etapas = [e for e in (etapas or []) if isinstance(e.get('pontos'), (int, float)) and e['pontos']]
     for m in materias:
         p, q = m.get("peso"), m.get("questoes")
         if isinstance(p, (int, float)) and isinstance(q, (int, float)) and p and q:
@@ -795,10 +785,12 @@ def tabela_matriz(materias):
                 f"<td class='num'>{numero(m.get('questoes'))}</td>"
                 f"<td class='num'>{numero(m.get('peso'))}</td>" f"<td class='num'>{numero(m.get('pontos'))}</td></tr>"
             )
+    for e in etapas:
+        html += f"<tr><td>{e.get('nome')}</td><td></td><td></td><td class='num'>{numero(e['pontos'])}</td></tr>"
     html += (
         "<tr class='total'><td>Total da prova</td>"
         f"<td class='num'>{numero(total_q(materias))}</td>"
-        "<td></td>" f"<td class='num'>{numero(round(sum(pg(i) if por_grupo(i) else soma(i, 'pontos') for i in grupos.values()), 2))}</td></tr></table>"
+        "<td></td>" f"<td class='num'>{numero(round(sum(pg(i) if por_grupo(i) else soma(i, 'pontos') for i in grupos.values()) + sum(e['pontos'] for e in etapas), 2))}</td></tr></table>"
     )
     return html
 
@@ -1065,7 +1057,7 @@ else:
         )
         escolhido = st.selectbox("Qual cargo você vai disputar?", nomes_cargos)
         cargo = next(c for c in resultado["cargos"] if c["nome"] == escolhido)
-        materias = cargo["materias"]
+        materias = [m for m in cargo["materias"] if not any(x in (str(m.get('nome')) + str(m.get('grupo'))).lower() for x in ('discursiv', 'didátic', 'redaç', 'título'))]
 
         c1, c2, c3 = st.columns(3)
         c1.metric("Disciplinas", len(materias))
@@ -1106,31 +1098,13 @@ else:
                             st.warning("Não achei datas nessa página. Mantive as do edital.")
                     except Exception as erro_site:
                         st.warning(
-                            f"Não consegui ler a página ({erro_site}). "
-                            "Use a opção de colar o texto, logo abaixo."
+                            f"Não consegui ler a página ({erro_site})."
                         )
             st.caption(f"Página usada: {link_site}")
-
-        with st.expander("📋 Colar o texto da página do concurso"):
-            texto_colado = st.text_area("Texto da página", height=200, key="texto_cron")
-            if st.button("Ler cronograma do texto", key="ler_texto_cron") and texto_colado.strip():
-                with st.spinner("Lendo o texto..."):
-                    try:
-                        novo = ler_cronograma(texto_colado[:60000], resultado.get("cronograma"))
-                        if novo:
-                            resultado["cronograma"] = novo
-                            st.session_state["resultado"] = resultado
-                            if st.session_state.get("edital_id"):
-                                atualizar_edital(st.session_state["edital_id"], resultado)
-                            st.rerun()
-                        else:
-                            st.warning("Não achei datas nesse texto. Mantive as do edital.")
-                    except Exception as erro_texto:
-                        st.warning(f"Não consegui ler o texto: {erro_texto}")
         aba_cronograma.__exit__(None, None, None)
 
         st.markdown("### Quantas questões cai de cada disciplina")
-        st.markdown(tabela_matriz(materias), unsafe_allow_html=True)
+        st.markdown(tabela_matriz(materias, cargo.get("etapas")), unsafe_allow_html=True)
 
         st.markdown("### Conteúdo de cada disciplina")
         for materia in materias:
@@ -1565,7 +1539,9 @@ else:
             acertou, feitas = desempenho.get(m["nome"], [0, 0])
             aprov = acertou / feitas if feitas else None
             fraqueza = 0.5 if aprov is None else 1 - aprov
-            peso = (m.get("questoes") or 1) * (1 + fraqueza)
+            grupo_m = [x for x in materias if x.get("grupo") == m.get("grupo")]
+            qtd_m = m.get("questoes") or ((grupo_q(grupo_m) or 1) / len(grupo_m))
+            peso = qtd_m * (1 + fraqueza)
             itens_plano.append((m, aprov, peso))
         soma_pesos = sum(p for _, _, p in itens_plano) or 1
 
